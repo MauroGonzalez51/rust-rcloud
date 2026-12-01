@@ -151,6 +151,7 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
             .to_str()
             .context("failed to convert final_path to str")?,
         &remote_dest,
+        &[(utils::HASH_METADATA_KEY, &processed_hash)],
     )?;
 
     if !status.success() {

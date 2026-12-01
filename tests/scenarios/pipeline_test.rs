@@ -386,7 +386,18 @@ fn unused_dependencies() -> HookDependencies {
     }
     struct PanicRclone;
     impl rcloud::RcloneRunner for PanicRclone {
-        fn transfer(&self, _: &str, _: &str) -> anyhow::Result<std::process::ExitStatus> {
+        fn transfer(
+            &self,
+            _: &str,
+            _: &str,
+            _: &[(&str, &str)],
+        ) -> anyhow::Result<std::process::ExitStatus> {
+            panic!("transform must not run rclone");
+        }
+        fn metadata(
+            &self,
+            _: &str,
+        ) -> anyhow::Result<Option<std::collections::BTreeMap<String, String>>> {
             panic!("transform must not run rclone");
         }
         fn copy_to(&self, _: &str, _: &str) -> anyhow::Result<bool> {

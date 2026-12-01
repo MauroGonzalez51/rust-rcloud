@@ -7,9 +7,12 @@ pub mod pull;
 pub mod push;
 
 pub use super::utils::check_hooks::check_hooks;
-pub use super::utils::compute_remote_filename::{compute_remote_filename, resolve_remote_filename};
+#[allow(unused_imports)]
+pub use super::utils::compute_remote_filename::{
+    compute_remote_filename, remote_location, resolve_remote_filename,
+};
 pub use super::utils::execute_hooks::execute_hooks;
 pub use super::utils::fs_operations::{find_downloaded, rename_within, restore_to};
-pub use super::utils::options::{ForceResult, clean, force};
+pub use super::utils::options::{ForceResult, HASH_METADATA_KEY, clean, force};
 pub use super::utils::pull::pull;
 pub use super::utils::push::push;

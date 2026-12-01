@@ -13,6 +13,7 @@
 //! `Hook::process` can run without a terminal or a real `rclone`.
 
 use anyhow::Context;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Runs `rclone` subcommands on behalf of the pipeline.
@@ -25,8 +26,20 @@ pub trait RcloneRunner: Send + Sync {
     /// Transfers `src` to `dst`, inheriting stdout so `rclone`'s live progress
     /// is visible. Uses `copyto` for files and `copy` for directories. The
     /// fixed transfer flags (`--progress --checksum --transfers=8
-    /// --checkers=16`) are applied internally.
-    fn transfer(&self, src: &str, dst: &str) -> anyhow::Result<std::process::ExitStatus>;
+    /// --checkers=16`) are applied internally. Each `(key, value)` in
+    /// `metadata` is stored as user metadata on the uploaded object (empty
+    /// means no metadata flags are passed).
+    fn transfer(
+        &self,
+        src: &str,
+        dst: &str,
+        metadata: &[(&str, &str)],
+    ) -> anyhow::Result<std::process::ExitStatus>;
+
+    /// Reads the metadata of the single object at `remote_path` via
+    /// `lsjson --metadata`. Returns `Ok(None)` when the object does not exist
+    /// or the remote reports no metadata.
+    fn metadata(&self, remote_path: &str) -> anyhow::Result<Option<BTreeMap<String, String>>>;
 
     /// Copies `src` to `dst` silently (captured, no progress). Returns
     /// `Ok(true)` when the copy succeeded and `Ok(false)` when the source did
@@ -108,7 +121,12 @@ impl ProcessRcloneRunner {
 }
 
 impl RcloneRunner for ProcessRcloneRunner {
-    fn transfer(&self, src: &str, dst: &str) -> anyhow::Result<std::process::ExitStatus> {
+    fn transfer(
+        &self,
+        src: &str,
+        dst: &str,
+        metadata: &[(&str, &str)],
+    ) -> anyhow::Result<std::process::ExitStatus> {
         // `copyto` preserves the destination name for a single file; `copy`
         // mirrors a directory's contents.
         let verb = match std::path::Path::new(src).is_file() {
@@ -116,13 +134,46 @@ impl RcloneRunner for ProcessRcloneRunner {
             false => "copy",
         };
 
-        let mut args = vec![verb, src, dst];
-        args.extend_from_slice(TRANSFER_FLAGS);
+        let mut args = vec![verb.to_string(), src.to_string(), dst.to_string()];
+        args.extend(TRANSFER_FLAGS.iter().map(|f| f.to_string()));
+
+        if !metadata.is_empty() {
+            args.push("--metadata".to_string());
+
+            for (key, value) in metadata {
+                args.push("--metadata-set".to_string());
+                args.push(format!("{}={}", key, value));
+            }
+        }
 
         std::process::Command::new(&self.path)
             .args(&args)
             .status()
             .context("failed to spawn rclone process")
+    }
+
+    fn metadata(&self, remote_path: &str) -> anyhow::Result<Option<BTreeMap<String, String>>> {
+        let output = std::process::Command::new(&self.path)
+            .args(["lsjson", "--metadata", remote_path])
+            .output()
+            .context("failed to execute rclone lsjson")?;
+
+        if !output.status.success() {
+            return Ok(None);
+        }
+
+        let entries: Vec<serde_json::Value> = serde_json::from_slice(&output.stdout)
+            .context("failed to parse rclone lsjson output")?;
+
+        Ok(entries
+            .first()
+            .and_then(|entry| entry.get("Metadata"))
+            .and_then(|meta| meta.as_object())
+            .map(|meta| {
+                meta.iter()
+                    .filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string())))
+                    .collect()
+            }))
     }
 
     fn copy_to(&self, src: &str, dst: &str) -> anyhow::Result<bool> {

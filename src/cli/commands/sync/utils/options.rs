@@ -4,6 +4,10 @@ use crate::{
 };
 use anyhow::{Context, Ok};
 
+/// Remote user-metadata key under which push stores the content hash, so pull
+/// (and `path metadata`) can compare without downloading.
+pub const HASH_METADATA_KEY: &str = "rcloud-hash";
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ForceResult {
     Proceed,

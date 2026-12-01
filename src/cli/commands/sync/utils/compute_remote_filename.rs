@@ -1,4 +1,4 @@
-use crate::config::prelude::{HookConfig, Hooks};
+use crate::config::prelude::{HookConfig, Hooks, PathConfig, Remote};
 
 /// Computes the final remote filename based on the applied hooks.
 ///
@@ -52,4 +52,33 @@ pub fn resolve_remote_filename(
     }
 
     None
+}
+
+/// Resolves where a path's remote copy lives for a pull.
+///
+/// Returns the full `remote:path` string and the resolved remote filename
+/// (`None` when the payload keeps its plain `remote_path`).
+pub fn remote_location(
+    remote: &Remote,
+    path_config: &PathConfig,
+    hooks: &[HookConfig],
+) -> (String, Option<String>) {
+    let filename = resolve_remote_filename(
+        path_config.remote_filename.as_deref(),
+        hooks,
+        &path_config.remote_path,
+    );
+
+    let location = match &filename {
+        None => format!("{}:{}", remote.remote_name, path_config.remote_path),
+        Some(filename) => {
+            let parent = std::path::Path::new(&path_config.remote_path)
+                .parent()
+                .unwrap_or(std::path::Path::new(""));
+
+            format!("{}:{}", remote.remote_name, parent.join(filename).to_string_lossy())
+        }
+    };
+
+    (location, filename)
 }

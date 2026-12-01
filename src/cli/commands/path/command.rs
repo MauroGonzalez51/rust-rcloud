@@ -17,4 +17,13 @@ pub enum PathCommand {
         #[arg(long)]
         id: Option<String>,
     },
+    /// Show the metadata stored on a path's remote object
+    Metadata {
+        #[arg(long)]
+        id: Option<String>,
+
+        /// Also show the remote's own (system) metadata
+        #[arg(long)]
+        all: bool,
+    },
 }

@@ -26,6 +26,7 @@ use_handlers! {
         (remote, ls),
         (path, add),
         (path, remove),
+        (path, metadata),
         (sync, single),
         (sync, all),
     }
@@ -122,6 +123,13 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
 
                 commands::path::command::PathCommand::Remove { id } => {
                     path_remove(context.with_args(PathRemoveArgs { path_id: id }))?;
+                }
+
+                commands::path::command::PathCommand::Metadata { id, all } => {
+                    path_metadata(context.with_args(PathMetadataArgs {
+                        path_id: id,
+                        all,
+                    }))?;
                 }
             },
 

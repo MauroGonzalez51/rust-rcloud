@@ -51,38 +51,33 @@ pub struct PullOptions<'a> {
 pub fn pull(options: PullOptions) -> anyhow::Result<()> {
     let temp_dir = tempfile::tempdir().context("failed to create temp directory")?;
 
-    // Prefer the filename recorded by the push that produced the remote copy;
-    // this is the single source of truth and avoids recomputing it from the
-    // (possibly reordered) pull hook list. Fall back to computing it for paths
-    // pushed before this was tracked.
-    let remote_filename = utils::resolve_remote_filename(
-        options.paths.path_config.remote_filename.as_deref(),
+    let (remote_path, remote_filename) = utils::remote_location(
+        options.paths.remote,
+        options.paths.path_config,
         options.hooks,
-        &options.paths.path_config.remote_path,
     );
-
-    let remote_path = match &remote_filename {
-        None => format!(
-            "{}:{}",
-            options.paths.remote.remote_name, options.paths.path_config.remote_path
-        ),
-        Some(filename) => {
-            let parent = std::path::Path::new(&options.paths.path_config.remote_path)
-                .parent()
-                .unwrap_or(std::path::Path::new(""));
-
-            format!(
-                "{}:{}",
-                options.paths.remote.remote_name,
-                parent.join(filename).to_string_lossy()
-            )
-        }
-    };
 
     log_debug!("remote_path: {:?}", remote_path);
 
     let dependencies =
         crate::hooks::prelude::HookDependencies::production(options.paths.rclone);
+
+    // The hash push stored on the remote object lets us skip the download
+    // entirely when it already matches the local one.
+    if let Some(remote_hash) = dependencies
+        .rclone
+        .metadata(&remote_path)?
+        .and_then(|meta| meta.get(utils::HASH_METADATA_KEY).cloned())
+        && utils::force(
+            &HookExecType::Pull,
+            options.force,
+            options.paths.path_config,
+            &remote_hash,
+        ) == utils::ForceResult::HashMatch
+    {
+        log_warn!("remote hash matches local content. skipping download");
+        return Ok(());
+    }
 
     let status = dependencies.rclone.transfer(
         &remote_path,
@@ -90,6 +85,7 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
             .path()
             .to_str()
             .context("failed to convert tempdir path to str")?,
+        &[],
     )?;
 
     if !status.success() {

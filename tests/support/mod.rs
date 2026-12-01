@@ -16,6 +16,8 @@ pub struct MockRcloneRunner {
     pub list_result: Vec<String>,
     /// Value returned by `copy_to`.
     pub copy_to_result: bool,
+    /// Value returned by `metadata`.
+    pub metadata_result: Option<std::collections::BTreeMap<String, String>>,
 }
 
 impl MockRcloneRunner {
@@ -24,6 +26,7 @@ impl MockRcloneRunner {
             calls: Mutex::new(Vec::new()),
             list_result: Vec::new(),
             copy_to_result: true,
+            metadata_result: None,
         }
     }
 
@@ -51,9 +54,27 @@ impl MockRcloneRunner {
 }
 
 impl RcloneRunner for MockRcloneRunner {
-    fn transfer(&self, src: &str, dst: &str) -> anyhow::Result<std::process::ExitStatus> {
+    fn transfer(
+        &self,
+        src: &str,
+        dst: &str,
+        metadata: &[(&str, &str)],
+    ) -> anyhow::Result<std::process::ExitStatus> {
         self.record(&["transfer", src, dst]);
+
+        for (key, value) in metadata {
+            self.record(&["transfer_metadata", key, value]);
+        }
+
         Ok(success_status())
+    }
+
+    fn metadata(
+        &self,
+        remote_path: &str,
+    ) -> anyhow::Result<Option<std::collections::BTreeMap<String, String>>> {
+        self.record(&["metadata", remote_path]);
+        Ok(self.metadata_result.clone())
     }
 
     fn copy_to(&self, src: &str, dst: &str) -> anyhow::Result<bool> {
