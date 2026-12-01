@@ -52,6 +52,7 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
                 path_id: &Some(path_id),
                 force: &None,
                 clean: &None,
+                metadata: &[],
             };
 
             let path_context = context.with_args(args);

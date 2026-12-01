@@ -1,6 +1,7 @@
 pub mod check_hooks;
 pub mod compute_remote_filename;
 pub mod execute_hooks;
+pub mod extra_metadata;
 pub mod fs_operations;
 pub mod options;
 pub mod pull;
@@ -12,6 +13,7 @@ pub use super::utils::compute_remote_filename::{
     compute_remote_filename, remote_location, resolve_remote_filename,
 };
 pub use super::utils::execute_hooks::execute_hooks;
+pub use super::utils::extra_metadata::{ensure_unique, parse_entry, prompt_extra_metadata};
 pub use super::utils::fs_operations::{find_downloaded, rename_within, restore_to};
 pub use super::utils::options::{ForceResult, HASH_METADATA_KEY, clean, force};
 pub use super::utils::pull::pull;

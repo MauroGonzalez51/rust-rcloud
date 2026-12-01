@@ -15,6 +15,7 @@ pub struct LocalArgs<'a> {
     pub path_id: &'a Option<String>,
     pub force: &'a Option<bool>,
     pub clean: &'a Option<bool>,
+    pub metadata: &'a [(String, String)],
 }
 
 impl<'a> Default for LocalArgs<'a> {
@@ -24,6 +25,7 @@ impl<'a> Default for LocalArgs<'a> {
             path_id: &None,
             force: &None,
             clean: &None,
+            metadata: &[],
         }
     }
 }
@@ -99,18 +101,33 @@ pub fn sync_single(
             .context("failed to prompt user")?,
     };
 
+    if matches!(direction, HookExecType::Pull) && !context.local.metadata.is_empty() {
+        log_warn!("--metadata is only used on push. ignoring");
+    }
+
     match direction {
-        HookExecType::Push => utils::push(utils::push::PushOptions {
-            config: &context.config,
-            registry: std::sync::Arc::clone(&context.registry),
-            paths: utils::push::PushOptionsPaths {
-                rclone: &context.global.rclone,
-                remote: &remote_config,
-                path_config: &path_config,
-            },
-            hooks: &hooks.push,
-            force,
-        })?,
+        HookExecType::Push => {
+            let metadata = match context.local.metadata.is_empty() {
+                true => utils::prompt_extra_metadata()?,
+                false => {
+                    utils::ensure_unique(context.local.metadata)?;
+                    context.local.metadata.to_vec()
+                }
+            };
+
+            utils::push(utils::push::PushOptions {
+                config: &context.config,
+                registry: std::sync::Arc::clone(&context.registry),
+                paths: utils::push::PushOptionsPaths {
+                    rclone: &context.global.rclone,
+                    remote: &remote_config,
+                    path_config: &path_config,
+                },
+                hooks: &hooks.push,
+                force,
+                metadata: &metadata,
+            })?
+        }
 
         HookExecType::Pull => utils::pull(utils::pull::PullOptions {
             config: &context.config,

@@ -143,12 +143,14 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                     path_id,
                     force,
                     clean,
+                    metadata,
                 } => {
                     sync_single(context.with_args(SyncSingleArgs {
                         direction,
                         path_id,
                         force: if *force { &Some(true) } else { &None },
                         clean: if *clean { &Some(true) } else { &None },
+                        metadata,
                     }))?;
                 }
             },

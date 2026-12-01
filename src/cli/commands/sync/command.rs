@@ -26,5 +26,13 @@ pub enum SyncCommand {
             help = "Clean target directory before executing workflow"
         )]
         clean: bool,
+
+        #[arg(
+            long,
+            value_name = "KEY=VALUE",
+            value_parser = crate::cli::commands::sync::utils::parse_entry,
+            help = "Extra metadata to attach on push (repeatable); skips the prompt"
+        )]
+        metadata: Vec<(String, String)>,
     },
 }
