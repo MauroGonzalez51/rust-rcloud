@@ -86,9 +86,9 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         metadata.get(utils::HASH_METADATA_KEY),
         path_config.hash.as_ref(),
     ) {
-        (None, _) => log_warn!(
-            "remote has no {} (pushed before metadata support?)",
-            utils::HASH_METADATA_KEY
+        (None, _) => println!(
+            "{}",
+            dim_style.apply_to(format!("no {} on remote", utils::HASH_METADATA_KEY))
         ),
         (Some(_), None) => println!("{}", dim_style.apply_to("local hash: none stored")),
         (Some(remote_hash), Some(local_hash)) if remote_hash == local_hash => {
