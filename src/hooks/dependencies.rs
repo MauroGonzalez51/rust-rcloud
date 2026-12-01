@@ -121,8 +121,6 @@ impl RcloneRunner for ProcessRcloneRunner {
 
         std::process::Command::new(&self.path)
             .args(&args)
-            .stdout(std::process::Stdio::piped())
-            .stdin(std::process::Stdio::piped())
             .status()
             .context("failed to spawn rclone process")
     }
