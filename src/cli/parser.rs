@@ -10,7 +10,7 @@ pub struct GlobalParameters {
         short,
         long,
         action = clap::ArgAction::Count,
-        help = "Verbose (incremental)", 
+        help = "Verbosity: -v info, -vv debug, -vvv trace",
         help_heading = "GLOBAL OPTIONS", 
         global = true,
     )]
@@ -37,15 +37,6 @@ pub struct GlobalParameters {
         value_parser = clap::value_parser!(PathBuf),
     )]
     pub registry: Option<PathBuf>,
-
-    #[arg(
-        short = 'd',
-        long = "debug",
-        help = "Debug Mode",
-        help_heading = "GLOBAL OPTIONS",
-        global = true
-    )]
-    pub debug: bool,
 
     #[arg(
         long = "rclone",

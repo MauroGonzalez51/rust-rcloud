@@ -135,8 +135,7 @@ Available on every subcommand:
 
 | Flag                | Description                                         |
 | ------------------- | --------------------------------------------------- |
-| `-v`                | Increase verbosity (repeatable)                     |
-| `-d`, `--debug`     | Enable debug logging                                |
+| `-v`                | Verbosity: `-v` info, `-vv` debug, `-vvv` trace     |
 | `-c`, `--config`    | Path to the config file (`.toml`)                   |
 | `-r`, `--registry`  | Path to the registry file (`.json`)                 |
 | `--rclone`          | Path to the `rclone` binary (`RCLONE_PATH` env var) |

@@ -146,6 +146,8 @@ impl RcloneRunner for ProcessRcloneRunner {
             }
         }
 
+        crate::log_trace!("{} {}", self.path, args.join(" "));
+
         std::process::Command::new(&self.path)
             .args(&args)
             .status()
@@ -153,6 +155,8 @@ impl RcloneRunner for ProcessRcloneRunner {
     }
 
     fn metadata(&self, remote_path: &str) -> anyhow::Result<Option<BTreeMap<String, String>>> {
+        crate::log_trace!("{} lsjson --metadata {}", self.path, remote_path);
+
         let output = std::process::Command::new(&self.path)
             .args(["lsjson", "--metadata", remote_path])
             .output()

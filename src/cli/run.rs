@@ -5,7 +5,7 @@ use crate::{
     },
     command_context,
     config::prelude::*,
-    tui, use_handlers,
+    log_warn, tui, use_handlers,
     utils::{LogLevel, Logger, directories, logger},
 };
 use anyhow::Context;
@@ -46,9 +46,7 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
 
     Logger::setup(directories().config_dir.join("rcloud.log"))?;
 
-    if args.global.debug {
-        logger().set_level(LogLevel::Debug);
-    }
+    logger().set_level(LogLevel::from_verbosity(args.global.verbose));
 
     let config_path = args
         .global
@@ -58,7 +56,7 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
 
     let app_config = AppConfig::load(&config_path).unwrap_or_else(|e| {
         if args.global.config.is_none() || config_path.exists() {
-            logger().warn(format!("could not load config file: {}", e));
+            log_warn!("could not load config file: {}", e);
         }
 
         AppConfig::default()

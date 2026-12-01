@@ -12,31 +12,60 @@ static LOG_FILE: OnceLock<(Mutex<std::fs::File>, std::path::PathBuf)> = OnceLock
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LogLevel {
-    Debug = 0,
-    Info = 1,
-    Success = 2,
-    Warn = 3,
-    Error = 4,
+    Trace = 0,
+    Debug = 1,
+    Info = 2,
+    Success = 3,
+    Warn = 4,
+    Error = 5,
 }
 
+impl LogLevel {
+    /// Maps the count of `-v` flags to the terminal level: none shows only
+    /// results and problems, `-v` adds info, `-vv` debug, `-vvv` trace.
+    pub fn from_verbosity(count: u8) -> Self {
+        match count {
+            0 => Self::Success,
+            1 => Self::Info,
+            2 => Self::Debug,
+            _ => Self::Trace,
+        }
+    }
+
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::Trace => "[ TRACE ]",
+            Self::Debug => "[ DEBUG ]",
+            Self::Info => "[ INFO ]",
+            Self::Success => "[ SUCCESS ]",
+            Self::Warn => "[ WARN ]",
+            Self::Error => "[ ERROR ]",
+        }
+    }
+
+    fn style(self) -> Style {
+        match self {
+            Self::Trace | Self::Debug => Style::new().dim(),
+            Self::Info => Style::new().cyan(),
+            Self::Success => Style::new().green().bold(),
+            Self::Warn => Style::new().yellow().bold(),
+            Self::Error => Style::new().red().bold(),
+        }
+    }
+}
+
+/// Lowest level written to `rcloud.log`, regardless of terminal verbosity.
+/// Trace is terminal-only: it is too noisy to keep on disk.
+const FILE_LEVEL: LogLevel = LogLevel::Debug;
+
 pub struct Logger {
-    error: Style,
-    warn: Style,
-    info: Style,
-    success: Style,
-    debug: Style,
     level: RwLock<LogLevel>,
 }
 
 impl Default for Logger {
     fn default() -> Self {
         Self {
-            error: Style::new().red().bold(),
-            warn: Style::new().yellow().bold(),
-            info: Style::new().cyan(),
-            success: Style::new().green().bold(),
-            debug: Style::new().dim(),
-            level: RwLock::new(LogLevel::Info),
+            level: RwLock::new(LogLevel::Success),
         }
     }
 }
@@ -67,7 +96,7 @@ impl Logger {
     }
 
     pub fn get_level(&self) -> LogLevel {
-        self.level.read().map(|l| *l).unwrap_or(LogLevel::Info)
+        self.level.read().map(|l| *l).unwrap_or(LogLevel::Success)
     }
 
     fn rotate(&self, mutex: &std::sync::Mutex<std::fs::File>, path: &std::path::Path) {
@@ -105,56 +134,42 @@ impl Logger {
         }
     }
 
-    fn should_log(&self, level: LogLevel) -> bool {
-        level >= self.get_level()
-    }
-
     fn should_print(&self) -> bool {
         !terminal::is_raw_mode_enabled().unwrap_or(true)
     }
 
-    pub fn error(&self, msg: impl std::fmt::Display) {
-        self.log(LogLevel::Error, "[ ERROR ]", &self.error, msg);
-    }
-
-    pub fn warn(&self, msg: impl std::fmt::Display) {
-        self.log(LogLevel::Warn, "[ WARN ]", &self.warn, msg);
-    }
-
-    pub fn info(&self, msg: impl std::fmt::Display) {
-        self.log(LogLevel::Info, "[ INFO ]", &self.info, msg);
-    }
-
-    pub fn success(&self, msg: impl std::fmt::Display) {
-        self.log(LogLevel::Success, "[ SUCCESS ]", &self.success, msg);
-    }
-
-    pub fn debug(&self, msg: impl std::fmt::Display) {
-        self.log(LogLevel::Debug, "[ DEBUG ]", &self.debug, msg);
-    }
-
     pub fn with_context(&self, error: &anyhow::Error) {
-        self.error(error);
+        self.log(LogLevel::Error, error);
 
         for (i, cause) in error.chain().skip(1).enumerate() {
             eprintln!(
                 "  {} {}: {}",
-                self.debug.apply_to("│"),
-                self.debug.apply_to(format!("Caused by ({})", i + 1)),
+                LogLevel::Debug.style().apply_to("│"),
+                LogLevel::Debug
+                    .style()
+                    .apply_to(format!("Caused by ({})", i + 1)),
                 cause
             );
         }
     }
 
-    fn log(&self, level: LogLevel, prefix: &str, style: &Style, msg: impl std::fmt::Display) {
-        if !self.should_log(level) {
+    pub fn log(&self, level: LogLevel, msg: impl std::fmt::Display) {
+        let to_file = level >= FILE_LEVEL;
+        let to_terminal = level >= self.get_level();
+
+        if !to_file && !to_terminal {
             return;
         }
 
-        let plain = format!("{} {}", prefix, msg);
-        self.write_file(&plain);
+        let plain = format!("{} {}", level.prefix(), msg);
 
-        if self.should_print() {
+        if to_file {
+            self.write_file(&plain);
+        }
+
+        if to_terminal && self.should_print() {
+            let style = level.style();
+
             match level {
                 LogLevel::Error | LogLevel::Warn => eprintln!("{}", style.apply_to(&plain)),
                 _ => println!("{}", style.apply_to(&plain)),
@@ -171,34 +186,55 @@ pub fn logger() -> &'static Logger {
 #[macro_export]
 macro_rules! log_error {
     ($($arg:tt)*) => {
-        $crate::utils::logger::logger().error(format!($($arg)*))
+        $crate::utils::logger::logger().log($crate::utils::logger::LogLevel::Error, format!($($arg)*))
     };
 }
 
 #[macro_export]
 macro_rules! log_warn {
     ($($arg:tt)*) => {
-        $crate::utils::logger::logger().warn(format!($($arg)*))
+        $crate::utils::logger::logger().log($crate::utils::logger::LogLevel::Warn, format!($($arg)*))
     };
 }
 
 #[macro_export]
 macro_rules! log_info {
     ($($arg:tt)*) => {
-        $crate::utils::logger::logger().info(format!($($arg)*))
+        $crate::utils::logger::logger().log($crate::utils::logger::LogLevel::Info, format!($($arg)*))
     };
 }
 
 #[macro_export]
 macro_rules! log_success {
     ($($arg:tt)*) => {
-        $crate::utils::logger::logger().success(format!($($arg)*))
+        $crate::utils::logger::logger().log($crate::utils::logger::LogLevel::Success, format!($($arg)*))
     };
 }
 
 #[macro_export]
 macro_rules! log_debug {
     ($($arg:tt)*) => {
-        $crate::utils::logger::logger().debug(format!($($arg)*))
+        $crate::utils::logger::logger().log($crate::utils::logger::LogLevel::Debug, format!($($arg)*))
     };
+}
+
+#[macro_export]
+macro_rules! log_trace {
+    ($($arg:tt)*) => {
+        $crate::utils::logger::logger().log($crate::utils::logger::LogLevel::Trace, format!($($arg)*))
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LogLevel;
+
+    #[test]
+    fn verbosity_maps_to_levels() {
+        assert_eq!(LogLevel::from_verbosity(0), LogLevel::Success);
+        assert_eq!(LogLevel::from_verbosity(1), LogLevel::Info);
+        assert_eq!(LogLevel::from_verbosity(2), LogLevel::Debug);
+        assert_eq!(LogLevel::from_verbosity(3), LogLevel::Trace);
+        assert_eq!(LogLevel::from_verbosity(9), LogLevel::Trace);
+    }
 }

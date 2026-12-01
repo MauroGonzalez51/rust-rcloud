@@ -3,7 +3,7 @@ use crate::{
         commands::{path::utils::tags, sync::handlers::single},
         context::CommandContext,
     },
-    log_error, log_info, log_warn,
+    log_error, log_info, log_success, log_warn,
 };
 use anyhow::Context;
 
@@ -34,7 +34,7 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
             .collect(),
     };
 
-    log_info!("found {} path(s) to sync", matching_paths_ids.len());
+    log_success!("found {} path(s) to sync", matching_paths_ids.len());
 
     for path_id in matching_paths_ids {
         let path_info = context
@@ -45,7 +45,7 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
             .map(|p| (p.local_path.clone(), p.remote_path.clone()));
 
         if let Some((local_path, remote_path)) = path_info {
-            log_info!("Sync path: {} -> {}", local_path, remote_path);
+            log_success!("Sync path: {} -> {}", local_path, remote_path);
 
             let args = single::LocalArgs {
                 direction: &None,
