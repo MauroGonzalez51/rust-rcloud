@@ -67,8 +67,8 @@ rcloud configure
 ## 🚀 Quick Start
 
 ```bash
-# 1. Register a remote you already configured in rclone (name must match).
-rcloud remote add --name mydrive --provider drive
+# 1. Register a remote you already configured in rclone (pick it from the list).
+rcloud remote add
 
 # 2. Map a local path to a remote path (prompts for hooks and tags).
 rcloud path add --remote-id <REMOTE_ID> \
@@ -83,7 +83,10 @@ rcloud sync path <PATH_ID> --direction pull
 ```
 
 Run `rcloud` with no arguments to open the interactive TUI, which exposes the
-same operations as a navigable menu.
+same operations as a navigable menu. Move with the arrow keys or the
+configured letters (`j`/`k`), open with `Enter`, go back with `Esc` (or `q`), and
+quit with `q` at the top or `Ctrl+C` anywhere. A command that fails or is
+cancelled returns to the menu.
 
 ---
 
@@ -96,8 +99,8 @@ Every command works both non-interactively (with flags) and interactively
 
 ```bash
 rcloud remote list                        # list configured remotes
-rcloud remote add --name <N> --provider <P>
-rcloud remote update --id <ID> [--name <N>] [--provider <P>]
+rcloud remote add [--name <N>] [--provider <P>]   # picks from `rclone listremotes`
+rcloud remote update --id <ID> [--name <N>] [--provider <P>]   # re-detects provider and features
 rcloud remote remove --id <ID>
 rcloud remote ls <REMOTE_PATH>            # e.g. mydrive:documents
 rcloud remote ls --path-config <PATH_ID> # resolve the path from the registry
@@ -109,22 +112,37 @@ rcloud remote ls --path-config <PATH_ID> # resolve the path from the registry
 rcloud path list
 rcloud path add --remote-id <ID> --local-path <PATH> --remote-path <PATH>
 rcloud path remove --id <ID>
+rcloud path metadata [--id <ID>] [--all]  # show the metadata stored on the remote copy
 ```
 
 ### Sync
 
 ```bash
-rcloud sync path <PATH_ID> --direction <push|pull> [-F|--force] [-C|--clean]
-rcloud sync all --tags tag1,tag2         # sync every path matching the tags
-rcloud sync all                          # sync every configured path
+rcloud sync path <PATH_ID> --direction <push|pull> [-F|--force] [-C|--clean] [--metadata KEY=VALUE]...
+rcloud sync all [--tags tag1,tag2] [--direction <push|pull>] [-F] [-C] [--metadata KEY=VALUE]...
 ```
 
-- `--force` / `-F`: sync even if the content hash is unchanged.
+- `--force` / `-F`: sync even if the content hash is unchanged. A forced push
+  rewrites an identical remote copy, so changed metadata lands on it.
 - `--clean` / `-C`: remove the local destination before a pull.
+- `--metadata KEY=VALUE` (repeatable): extra metadata to attach on push. Without
+  it, an interactive push asks for metadata keys (Enter skips). Keys starting
+  with `rcloud-` are reserved.
+- `sync all` asks for the direction once when `--direction` is omitted.
+
+#### Remote metadata
+
+On push, rcloud stores the content hash on the remote object (`rcloud-hash`)
+as custom metadata. On pull it reads that hash first and skips the download
+when it matches the local content. This needs a backend that stores custom
+metadata (Google Drive does); rcloud detects that from
+`rclone backend features` when you add a remote, and falls back to the plain
+flow on backends that do not.
 
 ### Other
 
 ```bash
+rcloud registry edit             # open the registry in $VISUAL / $EDITOR
 rcloud configure                 # check rclone and initialize the registry
 rcloud completion <shell>        # generate shell completions (bash, zsh, ...)
 ```
