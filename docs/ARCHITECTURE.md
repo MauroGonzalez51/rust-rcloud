@@ -29,7 +29,7 @@ src/
 │   ├── macros.rs      # register_hooks!, define_hook!
 │   ├── hook_context.rs# HookContext, HookContextMetadata
 │   ├── hook_builder.rs# HookBuilder, builder traits
-│   ├── zip/           # Zstd compression
+│   ├── zip/           # Zstd compression (archive.rs, files.rs, tests.rs)
 │   ├── encryption/    # AES-256-GCM
 │   └── backup/        # rotated replicas
 ├── tui/               # ratatui/crossterm interactive UI
@@ -125,7 +125,7 @@ config/runtime structs. Built-in hooks:
 
 | Hook       | Push                       | Pull                    | Notes                                   |
 | ---------- | -------------------------- | ----------------------- | --------------------------------------- |
-| Zip        | Zstd compress to archive   | Extract                 | Records `ZipChecksum`; changes filename |
+| Zip        | Zstd compress (archive or one `.zst` per file) | Extract | `layout` Archive records `ZipChecksum` and appends `.zip`; Files keeps the name |
 | Encryption | AES-256-GCM encrypt        | Decrypt                 | Per-file random salt; changes filename  |
 | Backup     | Rotated local/remote copy  | Rotated copy            | Does not change the path                |
 

@@ -79,6 +79,7 @@ impl HookBuilder {
     fn build_shared(&self, hook_type: Hooks) -> Option<anyhow::Result<(HookConfig, HookConfig)>> {
         match hook_type {
             Hooks::Encryption => Some(EncryptionHookConfig::build_shared()),
+            Hooks::Zip => Some(ZipHookConfig::build_shared()),
             _ => None,
         }
     }

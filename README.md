@@ -217,6 +217,13 @@ upload; on pull they run in reverse order after download.
 Hooks are attached to a path when you run `rcloud path add`. To add your own
 hook type, see [`docs/HOOKS.md`](docs/HOOKS.md).
 
+Zip has two remote layouts, picked once when you add the hook. **Archive** (the
+default) uploads one `.zip`, so any change re-uploads all of it. **Files**
+stores one `.zst` per file in a directory, so only changed files upload and
+files you delete locally are removed from the remote. Files needs a directory.
+Combined with Encryption it still works, but every file is re-encrypted with a
+fresh nonce, so everything uploads again.
+
 Encrypted files use a `MARKER | SALT | NONCE | CIPHERTEXT` layout with a random
 per-file salt, so the same password derives a distinct key per file.
 

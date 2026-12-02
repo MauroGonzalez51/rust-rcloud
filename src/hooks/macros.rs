@@ -156,19 +156,21 @@ macro_rules! register_hooks {
 ///     exclude: Option<Vec<String>>,
 /// });
 /// // Expands to ZipHookConfig { exec, level, exclude } and ZipHook { .. }.
+/// // A field may carry attributes (e.g. `#[serde(default)]`); they apply to
+/// // the config struct only.
 /// ```
 #[macro_export]
 macro_rules! define_hook {
     (
         $hook_name:ident {
-            $($field:ident: $field_ty:ty),* $(,)?
+            $($(#[$field_meta:meta])* $field:ident: $field_ty:ty),* $(,)?
         }
     ) => {
         paste::paste! {
             #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
             pub struct [<$hook_name Config>] {
                 pub exec: $crate::config::hook_config::HookExecType,
-                $(pub $field: $field_ty),*
+                $($(#[$field_meta])* pub $field: $field_ty),*
             }
         }
 

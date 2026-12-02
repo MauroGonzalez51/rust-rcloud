@@ -12,7 +12,7 @@ pub mod select;
 pub use super::utils::check_hooks::check_hooks;
 #[allow(unused_imports)]
 pub use super::utils::compute_remote_filename::{
-    compute_remote_filename, remote_location, resolve_remote_filename,
+    compute_remote_filename, files_layout, remote_location, resolve_remote_filename,
 };
 pub use super::utils::execute_hooks::execute_hooks;
 pub use super::utils::extra_metadata::{

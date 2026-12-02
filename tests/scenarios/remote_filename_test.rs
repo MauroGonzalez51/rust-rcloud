@@ -14,6 +14,7 @@ fn zip(exec: HookExecType) -> HookConfig {
         exec,
         level: Some(6),
         exclude: None,
+        layout: Default::default(),
     })
 }
 
@@ -133,4 +134,31 @@ fn resolve_none_when_no_stored_and_no_name_hooks() {
 fn resolve_stored_wins_even_over_no_hooks() {
     let resolved = resolve_remote_filename(Some("archive.zip"), &[], "backups/archive");
     assert_eq!(resolved.as_deref(), Some("archive.zip"));
+}
+
+#[test]
+fn files_layout_keeps_the_plain_name() {
+    let files = HookConfig::Zip(ZipHookConfig {
+        exec: HookExecType::Push,
+        level: Some(6),
+        exclude: None,
+        layout: rcloud::ZipLayout::Files,
+    });
+
+    assert_eq!(compute_remote_filename(&[files], "world"), "world");
+}
+
+#[test]
+fn files_layout_is_detected_only_for_files() {
+    let files = HookConfig::Zip(ZipHookConfig {
+        exec: HookExecType::Pull,
+        level: None,
+        exclude: None,
+        layout: rcloud::ZipLayout::Files,
+    });
+
+    assert!(rcloud::cli::commands::sync::utils::files_layout(&[files]));
+    assert!(!rcloud::cli::commands::sync::utils::files_layout(&[zip(
+        HookExecType::Pull
+    )]));
 }

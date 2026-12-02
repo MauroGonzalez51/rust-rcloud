@@ -79,12 +79,26 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
         return Ok(());
     }
 
+    // `rclone copy` of a directory lands its contents straight in the target,
+    // which `find_downloaded` cannot tell from a lone downloaded entry. A named
+    // subdirectory keeps a per-file payload unambiguous.
+    let download_dir = match (
+        utils::files_layout(options.hooks),
+        remote_filename.as_deref(),
+    ) {
+        (true, Some(name)) => {
+            let dir = temp_dir.path().join(name);
+            std::fs::create_dir_all(&dir).context("failed to create download directory")?;
+            dir
+        }
+        _ => temp_dir.path().to_path_buf(),
+    };
+
     let status = dependencies.rclone.transfer(
         &remote_path,
-        temp_dir
-            .path()
+        download_dir
             .to_str()
-            .context("failed to convert tempdir path to str")?,
+            .context("failed to convert download path to str")?,
         &[],
         false,
     )?;

@@ -45,6 +45,7 @@ fn test_zip_single_file() -> anyhow::Result<()> {
         exec: rcloud::HookExecType::Push,
         level: Some(6),
         exclude: None,
+        layout: Default::default(),
     };
 
     let hook = ZipHook::from(config);
@@ -85,6 +86,7 @@ fn test_zip_directory() -> anyhow::Result<()> {
         exec: rcloud::HookExecType::Push,
         level: Some(6),
         exclude: None,
+        layout: Default::default(),
     };
 
     let hook = ZipHook::from(config);
@@ -116,6 +118,7 @@ fn test_zip_with_exclusions() -> anyhow::Result<()> {
         exec: rcloud::HookExecType::Push,
         level: Some(6),
         exclude: Some(vec!["*.log".to_string()]),
+        layout: Default::default(),
     };
 
     let hook = ZipHook::from(config);

@@ -62,6 +62,7 @@ fn zip_push() -> HookConfig {
         exec: HookExecType::Push,
         level: Some(6),
         exclude: None,
+        layout: Default::default(),
     })
 }
 
@@ -70,6 +71,7 @@ fn zip_pull() -> HookConfig {
         exec: HookExecType::Pull,
         level: None,
         exclude: None,
+        layout: Default::default(),
     })
 }
 
@@ -435,6 +437,7 @@ fn zip_transform_runs_without_touching_dependencies() -> anyhow::Result<()> {
         exec: HookExecType::Push,
         level: Some(6),
         exclude: None,
+        layout: Default::default(),
     });
 
     let ctx = HookContext::new(src, unused_dependencies(), &mock_remote(), &mock_path());

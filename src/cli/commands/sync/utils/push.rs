@@ -203,18 +203,22 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
         anyhow::bail!("rclone push sync failed");
     }
 
-    // `rclone copy` never deletes. A directory pushed as-is (no hook changed
-    // the payload) is a mirror, so files removed since the last push go too.
-    // Only files the previous manifest knew are touched, never foreign ones.
+    // `rclone copy` never deletes. A directory payload (pushed as-is or as
+    // per-file objects) is a mirror, so files removed since the last push go
+    // too. Only files the previous manifest knew are touched, never foreign ones.
     if let Some(previous) = &previous_files
         && final_path.is_dir()
-        && final_path.to_str() == Some(options.paths.path_config.local_path.as_str())
     {
+        let suffix = match utils::files_layout(options.hooks) {
+            true => crate::hooks::zip::files::FILE_SUFFIX,
+            false => "",
+        };
+
         for file in utils::manifest::removed(previous, &scan.files) {
-            log_info!("removing from remote: {}", file);
+            log_info!("removing from remote: {}{}", file, suffix);
             dependencies
                 .rclone
-                .delete_file(&format!("{}/{}", remote_dest, file))?;
+                .delete_file(&format!("{}/{}{}", remote_dest, file, suffix))?;
         }
     }
 

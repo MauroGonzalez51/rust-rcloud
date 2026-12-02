@@ -1,4 +1,7 @@
-use crate::config::prelude::{HookConfig, Hooks, PathConfig, Remote};
+use crate::{
+    config::prelude::{HookConfig, PathConfig, Remote},
+    hooks::prelude::ZipLayout,
+};
 
 /// Computes the final remote filename based on the applied hooks.
 ///
@@ -19,11 +22,21 @@ pub fn compute_remote_filename(hooks: &[HookConfig], base_name: &str) -> String 
     hooks
         .iter()
         .filter(|hook| hook.modifies_filename())
-        .fold(base_name.to_string(), |acc, hook| match hook.hook_type() {
-            Hooks::Zip => format!("{}.zip", acc),
-            Hooks::Encryption => format!("{}.enc", acc),
+        .fold(base_name.to_string(), |acc, hook| match hook {
+            // A per-file layout is a directory: it keeps the plain name.
+            HookConfig::Zip(zip) if zip.layout == ZipLayout::Files => acc,
+            HookConfig::Zip(_) => format!("{}.zip", acc),
+            HookConfig::Encryption(_) => format!("{}.enc", acc),
             _ => acc,
         })
+}
+
+/// Whether the hooks leave the payload as a directory of per-file objects
+/// (a Zip hook with [`ZipLayout::Files`]).
+pub fn files_layout(hooks: &[HookConfig]) -> bool {
+    hooks
+        .iter()
+        .any(|hook| matches!(hook, HookConfig::Zip(zip) if zip.layout == ZipLayout::Files))
 }
 
 /// Resolves the remote filename to use for a pull.

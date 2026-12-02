@@ -17,9 +17,9 @@ fn describe_differs_per_direction() {
 }
 
 #[test]
-fn share_config_only_for_encryption() {
+fn share_config_only_for_encryption_and_zip() {
     assert!(Hooks::Encryption.share_config());
-    assert!(!Hooks::Zip.share_config());
+    assert!(Hooks::Zip.share_config());
     assert!(!Hooks::Backup.share_config());
 }
 
@@ -29,6 +29,7 @@ fn modifies_filename_matches_registration() {
         exec: HookExecType::Push,
         level: None,
         exclude: None,
+        layout: Default::default(),
     });
     let enc = HookConfig::Encryption(EncryptionHookConfig {
         exec: HookExecType::Push,
@@ -53,6 +54,7 @@ fn hook_type_and_exec_type_accessors() {
         exec: HookExecType::Pull,
         level: None,
         exclude: None,
+        layout: Default::default(),
     });
 
     assert_eq!(zip.hook_type(), &Hooks::Zip);
@@ -65,6 +67,7 @@ fn hook_config_roundtrips_through_json() -> anyhow::Result<()> {
         exec: HookExecType::Push,
         level: Some(9),
         exclude: Some(vec!["*.log".into()]),
+        layout: Default::default(),
     });
 
     let json = serde_json::to_string(&zip)?;
@@ -74,4 +77,13 @@ fn hook_config_roundtrips_through_json() -> anyhow::Result<()> {
     assert_eq!(back.hook_type(), &Hooks::Zip);
     assert!(back.modifies_filename());
     Ok(())
+}
+
+#[test]
+fn zip_config_without_layout_loads_as_archive() {
+    // Registries written before `layout` existed must keep loading.
+    let json = r#"{"exec":"Push","level":9,"exclude":[]}"#;
+    let cfg: ZipHookConfig = serde_json::from_str(json).unwrap();
+
+    assert_eq!(cfg.layout, rcloud::ZipLayout::Archive);
 }

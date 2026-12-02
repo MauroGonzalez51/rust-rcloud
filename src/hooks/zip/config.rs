@@ -1,10 +1,10 @@
 use crate::{
     config::prelude::{HookConfig, HookExecType, Hooks},
-    hooks::prelude::{HookBuilderTrait, ZipHookConfig},
+    hooks::prelude::{HookBuilderSharedConfigTrait, HookBuilderTrait, ZipHookConfig, ZipLayout},
     log_info,
 };
 use anyhow::Context;
-use inquire::{CustomType, Text, validator::Validation};
+use inquire::{CustomType, Select, Text, validator::Validation};
 
 impl HookBuilderTrait for ZipHookConfig {
     fn build(exec: HookExecType) -> anyhow::Result<HookConfig> {
@@ -12,36 +12,80 @@ impl HookBuilderTrait for ZipHookConfig {
 
         match exec {
             HookExecType::Push => {
-                let level = Self::level()
-                    .prompt()
-                    .context("failed to get compression level")?;
+                let (level, exclude) = Self::push_options()?;
+                let layout = Self::layout()?;
 
-                let exclude: Vec<String> = Self::exclude()
-                    .prompt()
-                    .context("failed to get exclude patterns")?
-                    .split(',')
-                    .map(|p| p.trim().to_string())
-                    .filter(|p| !p.is_empty())
-                    .collect();
-
-                let exclude = (!exclude.is_empty()).then_some(exclude);
-
-                Ok(HookConfig::Zip(Self {
-                    exec: HookExecType::Push,
-                    level: Some(level),
-                    exclude,
-                }))
+                Ok(HookConfig::Zip(Self::push(level, exclude, layout)))
             }
-            HookExecType::Pull => Ok(HookConfig::Zip(Self {
-                exec: HookExecType::Pull,
-                level: None,
-                exclude: None,
-            })),
+            HookExecType::Pull => Ok(HookConfig::Zip(Self::pull(Self::layout()?))),
         }
     }
 }
 
+impl HookBuilderSharedConfigTrait for ZipHookConfig {
+    fn build_shared() -> anyhow::Result<(HookConfig, HookConfig)> {
+        log_info!(
+            "configuring {} for {}, {}",
+            Hooks::Zip,
+            HookExecType::Push,
+            HookExecType::Pull
+        );
+
+        let (level, exclude) = Self::push_options()?;
+        let layout = Self::layout()?;
+
+        Ok((
+            HookConfig::Zip(Self::push(level, exclude, layout)),
+            HookConfig::Zip(Self::pull(layout)),
+        ))
+    }
+}
+
 impl ZipHookConfig {
+    fn push(level: i64, exclude: Option<Vec<String>>, layout: ZipLayout) -> Self {
+        Self {
+            exec: HookExecType::Push,
+            level: Some(level),
+            exclude,
+            layout,
+        }
+    }
+
+    fn pull(layout: ZipLayout) -> Self {
+        Self {
+            exec: HookExecType::Pull,
+            level: None,
+            exclude: None,
+            layout,
+        }
+    }
+
+    fn push_options() -> anyhow::Result<(i64, Option<Vec<String>>)> {
+        let level = Self::level()
+            .prompt()
+            .context("failed to get compression level")?;
+
+        let exclude: Vec<String> = Self::exclude()
+            .prompt()
+            .context("failed to get exclude patterns")?
+            .split(',')
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .collect();
+
+        Ok((level, (!exclude.is_empty()).then_some(exclude)))
+    }
+
+    /// Must match on both directions: it describes the data on the remote.
+    fn layout() -> anyhow::Result<ZipLayout> {
+        Select::new("Remote layout", vec![ZipLayout::Archive, ZipLayout::Files])
+            .with_help_message(
+                "Files needs a directory and cannot be combined with incremental encryption",
+            )
+            .prompt()
+            .context("failed to get remote layout")
+    }
+
     fn level() -> CustomType<'static, i64> {
         CustomType::new("Compression level")
             .with_default(9)
