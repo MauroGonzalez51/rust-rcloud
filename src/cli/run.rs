@@ -30,6 +30,7 @@ use_handlers! {
         (path, metadata),
         (sync, single),
         (sync, all),
+        (sync, status),
     }
 }
 
@@ -135,30 +136,29 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                 }
             },
 
-            Commands::Sync { action } => match action {
-                commands::sync::command::SyncCommand::All {
-                    tags,
-                    direction,
-                    force,
-                    clean,
-                    metadata,
-                } => {
+            Commands::Sync { batch, action } => match action {
+                None => {
                     sync_all(context.with_args(SyncAllArgs {
-                        tags,
-                        direction,
-                        force: if *force { &Some(true) } else { &None },
-                        clean: if *clean { &Some(true) } else { &None },
-                        metadata,
+                        tags: &batch.tags,
+                        path_ids: &batch.path_ids,
+                        direction: &batch.direction,
+                        force: if batch.force { &Some(true) } else { &None },
+                        clean: if batch.clean { &Some(true) } else { &None },
+                        metadata: &batch.metadata,
                     }))?;
                 }
 
-                commands::sync::command::SyncCommand::Path {
+                Some(commands::sync::command::SyncCommand::Status { path_ids, tags }) => {
+                    sync_status(context.with_args(SyncStatusArgs { path_ids, tags }))?;
+                }
+
+                Some(commands::sync::command::SyncCommand::Path {
                     direction,
                     path_id,
                     force,
                     clean,
                     metadata,
-                } => {
+                }) => {
                     let metadata = (!metadata.is_empty()).then(|| metadata.clone());
 
                     sync_single(context.with_args(SyncSingleArgs {

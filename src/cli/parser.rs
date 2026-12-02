@@ -1,6 +1,8 @@
 use crate::cli::commands::{
-    path::command::PathCommand, registry::command::RegistryCommand, remote::command::RemoteCommand,
-    sync::command::SyncCommand,
+    path::command::PathCommand,
+    registry::command::RegistryCommand,
+    remote::command::RemoteCommand,
+    sync::command::{SyncBatchArgs, SyncCommand},
 };
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
@@ -85,10 +87,13 @@ pub enum Commands {
         #[command(subcommand)]
         action: RegistryCommand,
     },
-    #[command(about = "Sync Operations")]
+    #[command(about = "Sync Operations (several paths at once when no subcommand is given)")]
     Sync {
+        #[command(flatten)]
+        batch: SyncBatchArgs,
+
         #[command(subcommand)]
-        action: SyncCommand,
+        action: Option<SyncCommand>,
     },
     #[command(about = "Configure CLI")]
     Configure,

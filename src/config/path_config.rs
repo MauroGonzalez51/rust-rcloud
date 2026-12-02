@@ -25,7 +25,7 @@ pub struct PathConfig {
     #[serde(default)]
     pub remote_filename: Option<String>,
 
-    /// Tags for batch operations (`sync all --tags`).
+    /// Tags for batch operations (`sync --tags`).
     #[serde(default)]
     pub tags: Vec<String>,
 

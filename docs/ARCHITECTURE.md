@@ -87,7 +87,7 @@ same handlers the CLI uses.
 ## Sync engine
 
 Both directions live in `src/cli/commands/sync/utils/`. The unit of work is a
-single `PathConfig`; `sync all` simply filters paths by tag and loops
+single `PathConfig`; `sync` (no subcommand) simply filters paths by tag and loops
 `sync_single` over each.
 
 ### Push (`push.rs`)

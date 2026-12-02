@@ -1,9 +1,6 @@
 use crate::{
     cli::{
-        commands::{
-            path::utils::tags,
-            sync::{handlers::single, utils},
-        },
+        commands::sync::{handlers::single, utils},
         context::CommandContext,
     },
     config::prelude::HookExecType,
@@ -14,6 +11,7 @@ use anyhow::Context;
 #[derive(Clone)]
 pub struct LocalArgs<'a> {
     pub tags: &'a [String],
+    pub path_ids: &'a [String],
     pub direction: &'a Option<HookExecType>,
     pub force: &'a Option<bool>,
     pub clean: &'a Option<bool>,
@@ -24,6 +22,7 @@ impl<'a> Default for LocalArgs<'a> {
     fn default() -> Self {
         Self {
             tags: &[],
+            path_ids: &[],
             direction: &None,
             force: &None,
             clean: &None,
@@ -33,26 +32,12 @@ impl<'a> Default for LocalArgs<'a> {
 }
 
 pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
-    let tags = match context.local.tags.is_empty() {
-        true => tags::select_tags(std::sync::Arc::clone(&context.registry))?,
-        false => context.local.tags.to_vec(),
-    };
-
-    let matching_paths_ids: Vec<String> = match tags.is_empty() {
-        true => context
-            .with_registry()?
-            .paths
-            .iter()
-            .map(|p| p.id.clone())
-            .collect(),
-        false => context
-            .with_registry()?
-            .paths
-            .iter()
-            .filter(|p| p.tags.iter().any(|t| tags.contains(t)))
-            .map(|p| p.id.clone())
-            .collect(),
-    };
+    let matching_paths_ids = utils::resolve_paths(
+        &*context.with_registry()?,
+        context.local.path_ids,
+        context.local.tags,
+        "Paths to sync",
+    )?;
 
     log_success!("found {} path(s) to sync", matching_paths_ids.len());
 

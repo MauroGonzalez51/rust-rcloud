@@ -6,6 +6,7 @@ pub mod fs_operations;
 pub mod options;
 pub mod pull;
 pub mod push;
+pub mod select;
 
 pub use super::utils::check_hooks::check_hooks;
 #[allow(unused_imports)]
@@ -18,3 +19,4 @@ pub use super::utils::fs_operations::{find_downloaded, rename_within, restore_to
 pub use super::utils::options::{ForceResult, HASH_METADATA_KEY, clean, force};
 pub use super::utils::pull::pull;
 pub use super::utils::push::push;
+pub use super::utils::select::resolve_paths;

@@ -118,8 +118,9 @@ rcloud path metadata [--id <ID>] [--all]  # show the metadata stored on the remo
 ### Sync
 
 ```bash
+rcloud sync status [--path-id <ID>]... [--tags tag1,tag2]
 rcloud sync path <PATH_ID> --direction <push|pull> [-F|--force] [-C|--clean] [--metadata KEY=VALUE]...
-rcloud sync all [--tags tag1,tag2] [--direction <push|pull>] [-F] [-C] [--metadata KEY=VALUE]...
+rcloud sync [--path-id <ID>]... [--tags tag1,tag2] [--direction <push|pull>] [-F] [-C] [--metadata KEY=VALUE]...
 ```
 
 - `--force` / `-F`: sync even if the content hash is unchanged. A forced push
@@ -128,7 +129,12 @@ rcloud sync all [--tags tag1,tag2] [--direction <push|pull>] [-F] [-C] [--metada
 - `--metadata KEY=VALUE` (repeatable): extra metadata to attach on push. Without
   it, an interactive push asks for metadata keys (Enter skips). Keys starting
   with `rcloud-` are reserved.
-- `sync all` asks for the direction once when `--direction` is omitted.
+- `sync` (no subcommand) syncs several paths: repeat `--path-id`, add `--tags`,
+  or give neither to pick them from a multi-select.
+- `sync status [--path-id <ID>]... [--tags ..]` compares the local hash, the hash of the last sync and the remote
+  hash per path and prints what each needs (push, pull, diverged, ...). It
+  transfers nothing. Same selection as `sync`: ids, tags, or a multi-select.
+- `sync` asks for the direction once when `--direction` is omitted.
 
 #### Remote metadata
 
