@@ -59,8 +59,7 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
 
     log_debug!("remote_path: {:?}", remote_path);
 
-    let dependencies =
-        crate::hooks::prelude::HookDependencies::production(options.paths.rclone);
+    let dependencies = crate::hooks::prelude::HookDependencies::production(options.paths.rclone);
 
     // The hash push stored on the remote object lets us skip the download
     // entirely when it already matches the local one.
@@ -96,8 +95,7 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
 
     log_info!("running post-transaction hooks");
 
-    let downloaded_file =
-        utils::find_downloaded(temp_dir.path(), remote_filename.as_deref())?;
+    let downloaded_file = utils::find_downloaded(temp_dir.path(), remote_filename.as_deref())?;
 
     log_debug!(
         "downloaded_file: {:?} (exists: {})",

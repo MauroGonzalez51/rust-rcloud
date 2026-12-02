@@ -43,17 +43,20 @@ pub fn find_downloaded(temp_dir: &Path, filename: Option<&str>) -> anyhow::Resul
 pub fn rename_within(from: &Path, to: &Path) -> anyhow::Result<()> {
     if to.exists() {
         match to.is_dir() {
-            true => std::fs::remove_dir_all(to)
-                .context("failed to clean up existing temp directory")?,
-            false => {
-                std::fs::remove_file(to).context("failed to clean up existing temp file")?
+            true => {
+                std::fs::remove_dir_all(to).context("failed to clean up existing temp directory")?
             }
+            false => std::fs::remove_file(to).context("failed to clean up existing temp file")?,
         }
     }
 
     if from.is_file() && std::fs::rename(from, to).is_err() {
-        fs_extra::file::move_file(from, to, &fs_extra::file::CopyOptions::new().overwrite(true))
-            .context("failed to move file")?;
+        fs_extra::file::move_file(
+            from,
+            to,
+            &fs_extra::file::CopyOptions::new().overwrite(true),
+        )
+        .context("failed to move file")?;
     }
 
     if from.is_dir() && std::fs::rename(from, to).is_err() {

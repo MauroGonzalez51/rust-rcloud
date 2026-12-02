@@ -125,10 +125,7 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                 }
 
                 commands::path::command::PathCommand::Metadata { id, all } => {
-                    path_metadata(context.with_args(PathMetadataArgs {
-                        path_id: id,
-                        all,
-                    }))?;
+                    path_metadata(context.with_args(PathMetadataArgs { path_id: id, all }))?;
                 }
             },
 

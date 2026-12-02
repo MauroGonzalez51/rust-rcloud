@@ -9,7 +9,7 @@
 //! so the full `Hook::process` path (acquire password -> verify -> transform)
 //! is exercised headless, not bypassed.
 
-use crate::support::{test_dependencies, MockPasswordProvider, MockRcloneRunner};
+use crate::support::{MockPasswordProvider, MockRcloneRunner, test_dependencies};
 use anyhow::Context;
 use rcloud::cli::commands::sync::utils::execute_hooks;
 use rcloud::{
@@ -405,10 +405,7 @@ fn unused_dependencies() -> HookDependencies {
         fn list_remotes(&self) -> anyhow::Result<Vec<(String, String)>> {
             panic!("transform must not run rclone");
         }
-        fn features(
-            &self,
-            _: &str,
-        ) -> anyhow::Result<std::collections::BTreeSet<String>> {
+        fn features(&self, _: &str) -> anyhow::Result<std::collections::BTreeSet<String>> {
             panic!("transform must not run rclone");
         }
         fn copy_to(&self, _: &str, _: &str) -> anyhow::Result<bool> {
@@ -509,6 +506,9 @@ fn encryption_acquire_rejects_wrong_password() -> anyhow::Result<()> {
         &mock_path(),
     );
 
-    assert!(enc.acquire(&ctx).is_err(), "acquire accepted wrong password");
+    assert!(
+        enc.acquire(&ctx).is_err(),
+        "acquire accepted wrong password"
+    );
     Ok(())
 }

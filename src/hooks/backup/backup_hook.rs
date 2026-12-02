@@ -38,9 +38,12 @@ impl BackupHook {
             .as_deref()
             .context("remote path must be declared in order to perform a remote backup")?;
 
-        let mut replicas =
-            utils::get_remote_replicas(remote_path, ctx.dependencies.rclone.as_ref(), &ctx.remote_config)
-                .context("failed to get remote replicas")?;
+        let mut replicas = utils::get_remote_replicas(
+            remote_path,
+            ctx.dependencies.rclone.as_ref(),
+            &ctx.remote_config,
+        )
+        .context("failed to get remote replicas")?;
 
         utils::rotate_remote_replicas(
             &mut replicas,

@@ -79,9 +79,8 @@ impl EncryptionHook {
             .encrypt(nonce, data)
             .map_err(|e| anyhow::anyhow!("encryption failed: {}", e))?;
 
-        let mut result = Vec::with_capacity(
-            VALIDATION_MARKER.len() + SALT_SIZE + NONCE_SIZE + ciphertext.len(),
-        );
+        let mut result =
+            Vec::with_capacity(VALIDATION_MARKER.len() + SALT_SIZE + NONCE_SIZE + ciphertext.len());
 
         result.extend_from_slice(VALIDATION_MARKER);
         result.extend_from_slice(&salt_bytes);

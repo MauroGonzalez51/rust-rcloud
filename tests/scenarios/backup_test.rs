@@ -5,7 +5,7 @@
 //! recorded rclone calls (list -> purge -> copy_to) instead of touching a real
 //! remote.
 
-use crate::support::{test_dependencies, MockPasswordProvider, MockRcloneRunner};
+use crate::support::{MockPasswordProvider, MockRcloneRunner, test_dependencies};
 use rcloud::{
     AppConfig, BackupHook, BackupType, Hook, HookContext, HookDependencies, HookExecType,
     PathConfig, PathConfigHooks, Remote,

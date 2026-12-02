@@ -1,6 +1,6 @@
 use crate::cli::commands::{
-    path::command::PathCommand, registry::command::RegistryCommand,
-    remote::command::RemoteCommand, sync::command::SyncCommand,
+    path::command::PathCommand, registry::command::RegistryCommand, remote::command::RemoteCommand,
+    sync::command::SyncCommand,
 };
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;

@@ -140,9 +140,10 @@ impl ZipHook {
                 .prefix(ZIP_PREFIX)
                 .suffix(ZIP_SUFFIX)
                 .tempfile_in(&directory)
-                .with_context(|| format!("failed to create temp file in {}", directory.display()))?,
-            None => tempfile::NamedTempFile::new()
-                .context("failed to create temp file")?,
+                .with_context(|| {
+                    format!("failed to create temp file in {}", directory.display())
+                })?,
+            None => tempfile::NamedTempFile::new().context("failed to create temp file")?,
         };
 
         temp_file

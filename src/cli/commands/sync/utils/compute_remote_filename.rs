@@ -76,7 +76,11 @@ pub fn remote_location(
                 .parent()
                 .unwrap_or(std::path::Path::new(""));
 
-            format!("{}:{}", remote.remote_name, parent.join(filename).to_string_lossy())
+            format!(
+                "{}:{}",
+                remote.remote_name,
+                parent.join(filename).to_string_lossy()
+            )
         }
     };
 
