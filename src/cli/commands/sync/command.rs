@@ -87,4 +87,21 @@ pub enum SyncCommand {
         )]
         tags: Vec<String>,
     },
+    #[command(about = "Show which files changed locally since the last sync (no transfer)")]
+    Diff {
+        #[arg(
+            long = "path-id",
+            value_name = "PATH_ID",
+            help = "id of a path to diff (repeatable)"
+        )]
+        path_ids: Vec<String>,
+
+        #[arg(
+            long,
+            value_delimiter = ',',
+            value_name = "...TAGS",
+            help = "comma separated tags to diff"
+        )]
+        tags: Vec<String>,
+    },
 }

@@ -3,6 +3,7 @@ pub mod compute_remote_filename;
 pub mod execute_hooks;
 pub mod extra_metadata;
 pub mod fs_operations;
+pub mod manifest;
 pub mod options;
 pub mod pull;
 pub mod push;

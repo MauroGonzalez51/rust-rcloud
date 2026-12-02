@@ -125,8 +125,9 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
         options.config,
     )?;
 
-    let processed_hash = hash::Hash::hash_path(&context.path)
-        .context("failed to calculate processed content hash")?;
+    let scan =
+        hash::Hash::scan(&context.path).context("failed to calculate processed content hash")?;
+    let processed_hash = scan.hash;
 
     log_debug!("processed hash: {}", processed_hash);
 
@@ -176,6 +177,8 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
             }
         })
         .context("failed to execute transaction")?;
+
+    utils::manifest::save(&options.paths.path_config.id, &scan.files);
 
     log_success!(
         "pulled from remote {}:{} -> {}",

@@ -51,10 +51,9 @@ pub struct PushOptions<'a> {
 pub fn push(options: PushOptions) -> anyhow::Result<()> {
     log_info!("running pre-transaction hooks");
 
-    let processed_hash = hash::Hash::hash_path(&std::path::PathBuf::from(
-        &options.paths.path_config.local_path,
-    ))
-    .context("failed to calculate content hash")?;
+    let scan = hash::Hash::scan(std::path::Path::new(&options.paths.path_config.local_path))
+        .context("failed to calculate content hash")?;
+    let processed_hash = scan.hash;
 
     log_debug!("calculated hash: {}", processed_hash);
 
@@ -216,6 +215,8 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
             }
         })
         .context("failed to execute transaction")?;
+
+    utils::manifest::save(&options.paths.path_config.id, &scan.files);
 
     log_success!(
         "sent to remote {} -> {}",

@@ -31,6 +31,7 @@ use_handlers! {
         (sync, single),
         (sync, all),
         (sync, status),
+        (sync, diff),
     }
 }
 
@@ -150,6 +151,10 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
 
                 Some(commands::sync::command::SyncCommand::Status { path_ids, tags }) => {
                     sync_status(context.with_args(SyncStatusArgs { path_ids, tags }))?;
+                }
+
+                Some(commands::sync::command::SyncCommand::Diff { path_ids, tags }) => {
+                    sync_diff(context.with_args(SyncDiffArgs { path_ids, tags }))?;
                 }
 
                 Some(commands::sync::command::SyncCommand::Path {

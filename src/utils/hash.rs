@@ -2,6 +2,15 @@ use anyhow::Context;
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
+/// File hashes keyed by path relative to the scanned directory.
+pub type Files = std::collections::BTreeMap<String, String>;
+
+pub struct Scan {
+    /// Combined content hash, the one stored as `PathConfig.hash`.
+    pub hash: String,
+    pub files: Files,
+}
+
 pub struct Hash;
 
 impl Hash {
@@ -18,7 +27,7 @@ impl Hash {
 
     /// Hashes every file in parallel. The per-file hashes are combined in
     /// walk order, so the result does not depend on thread scheduling.
-    fn hash_directory(path: &Path) -> anyhow::Result<String> {
+    fn scan_directory(path: &Path) -> anyhow::Result<Scan> {
         use rayon::prelude::*;
 
         let files: Vec<_> = walkdir::WalkDir::new(path)
@@ -36,22 +45,50 @@ impl Hash {
             .collect::<anyhow::Result<Vec<String>>>()?;
 
         let mut hasher = Sha256::new();
-        for hash in file_hashes {
+        for hash in &file_hashes {
             hasher.update(hash.as_bytes());
         }
 
-        Ok(format!("{:x}", hasher.finalize()))
+        let files = files
+            .iter()
+            .zip(file_hashes)
+            .map(|(file, hash)| {
+                let relative = file.strip_prefix(path).unwrap_or(file);
+                (relative.to_string_lossy().into_owned(), hash)
+            })
+            .collect();
+
+        Ok(Scan {
+            hash: format!("{:x}", hasher.finalize()),
+            files,
+        })
     }
 
-    pub fn hash_path(path: &Path) -> anyhow::Result<String> {
+    /// Content hash plus the hash of every file, in a single pass.
+    pub fn scan(path: &Path) -> anyhow::Result<Scan> {
         if !path.exists() {
             anyhow::bail!("path does not exists: {:?}", path);
         }
 
         match path.is_dir() {
-            true => Self::hash_directory(path),
-            false => Self::hash_file(path),
+            true => Self::scan_directory(path),
+            false => {
+                let hash = Self::hash_file(path)?;
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+
+                Ok(Scan {
+                    files: Files::from([(name, hash.clone())]),
+                    hash,
+                })
+            }
         }
+    }
+
+    pub fn hash_path(path: &Path) -> anyhow::Result<String> {
+        Self::scan(path).map(|scan| scan.hash)
     }
 
     pub fn hash_bytes(data: &[u8]) -> String {
