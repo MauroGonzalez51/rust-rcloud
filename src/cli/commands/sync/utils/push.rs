@@ -75,6 +75,9 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
 
     utils::check_hooks(options.hooks, &HookExecType::Push);
 
+    // Loaded before the upload: it is what the remote mirrors right now.
+    let previous_files = utils::manifest::load(&options.paths.path_config.id);
+
     let stores_metadata = options.paths.remote.supports_metadata();
 
     let dependencies = crate::hooks::prelude::HookDependencies::production(options.paths.rclone);
@@ -198,6 +201,21 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
 
     if !status.success() {
         anyhow::bail!("rclone push sync failed");
+    }
+
+    // `rclone copy` never deletes. A directory pushed as-is (no hook changed
+    // the payload) is a mirror, so files removed since the last push go too.
+    // Only files the previous manifest knew are touched, never foreign ones.
+    if let Some(previous) = &previous_files
+        && final_path.is_dir()
+        && final_path.to_str() == Some(options.paths.path_config.local_path.as_str())
+    {
+        for file in utils::manifest::removed(previous, &scan.files) {
+            log_info!("removing from remote: {}", file);
+            dependencies
+                .rclone
+                .delete_file(&format!("{}/{}", remote_dest, file))?;
+        }
     }
 
     options

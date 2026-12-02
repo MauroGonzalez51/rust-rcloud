@@ -67,6 +67,11 @@ pub trait RcloneRunner: Send + Sync {
     /// failed deletion is logged, not fatal; only a spawn failure returns an
     /// error.
     fn purge(&self, remote_path: &str) -> anyhow::Result<()>;
+
+    /// Deletes the single object at `remote_path` via `deletefile`. The drive
+    /// trash stays enabled, so a wrong deletion is recoverable. A failed
+    /// deletion is logged, not fatal; only a spawn failure returns an error.
+    fn delete_file(&self, remote_path: &str) -> anyhow::Result<()>;
 }
 
 /// Acquires the encryption password.
@@ -269,6 +274,20 @@ impl RcloneRunner for ProcessRcloneRunner {
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             crate::log_warn!("failed to purge remote path: {} ({})", remote_path, stderr);
+        }
+
+        Ok(())
+    }
+
+    fn delete_file(&self, remote_path: &str) -> anyhow::Result<()> {
+        let output = std::process::Command::new(&self.path)
+            .args(["deletefile", remote_path])
+            .output()
+            .with_context(|| format!("failed to delete remote file: {}", remote_path))?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            crate::log_warn!("failed to delete remote file: {} ({})", remote_path, stderr);
         }
 
         Ok(())

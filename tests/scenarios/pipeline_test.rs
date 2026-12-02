@@ -417,6 +417,9 @@ fn unused_dependencies() -> HookDependencies {
         fn purge(&self, _: &str) -> anyhow::Result<()> {
             panic!("transform must not run rclone");
         }
+        fn delete_file(&self, _: &str) -> anyhow::Result<()> {
+            panic!("transform must not run rclone");
+        }
     }
     test_dependencies(Arc::new(PanicRclone), Arc::new(PanicPassword))
 }

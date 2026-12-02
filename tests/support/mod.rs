@@ -105,6 +105,11 @@ impl RcloneRunner for MockRcloneRunner {
         self.record(&["purge", remote_path]);
         Ok(())
     }
+
+    fn delete_file(&self, remote_path: &str) -> anyhow::Result<()> {
+        self.record(&["delete_file", remote_path]);
+        Ok(())
+    }
 }
 
 /// Returns a fixed password without prompting.
