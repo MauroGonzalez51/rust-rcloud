@@ -78,18 +78,26 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
 
     let stores_metadata = options.paths.remote.supports_metadata();
 
-    let prompted_metadata;
+    let dependencies = crate::hooks::prelude::HookDependencies::production(options.paths.rclone);
+
+    let reconciled;
     let extra_metadata: &[(String, String)] = match options.metadata {
         Some(entries) if !entries.is_empty() && !stores_metadata => anyhow::bail!(
             "remote '{}' does not store metadata, cannot use --metadata",
             options.paths.remote.remote_name
         ),
-        Some(entries) => entries,
-        None if stores_metadata => {
-            prompted_metadata = utils::prompt_extra_metadata()?;
-            &prompted_metadata
+        _ if stores_metadata => {
+            let (location, _) = utils::remote_location(
+                options.paths.remote,
+                options.paths.path_config,
+                options.hooks,
+            );
+            let remote_metadata = dependencies.rclone.metadata(&location)?.unwrap_or_default();
+
+            reconciled = utils::reconcile_metadata(&remote_metadata, options.metadata)?;
+            &reconciled
         }
-        None => {
+        _ => {
             log_info!(
                 "remote '{}' does not store metadata. pull will not be able to skip downloads",
                 options.paths.remote.remote_name
@@ -97,8 +105,6 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
             &[]
         }
     };
-
-    let dependencies = crate::hooks::prelude::HookDependencies::production(options.paths.rclone);
 
     let context = utils::execute_hooks(
         HookContext::new(
@@ -170,9 +176,14 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
         )
     };
 
+    let prefixed: Vec<(String, &str)> = extra_metadata
+        .iter()
+        .map(|(k, v)| (format!("{}{}", utils::USER_METADATA_PREFIX, k), v.as_str()))
+        .collect();
+
     let metadata: Vec<(&str, &str)> = match stores_metadata {
         true => std::iter::once((utils::HASH_METADATA_KEY, processed_hash.as_str()))
-            .chain(extra_metadata.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .chain(prefixed.iter().map(|(k, v)| (k.as_str(), *v)))
             .collect(),
         false => Vec::new(),
     };

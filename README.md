@@ -129,6 +129,10 @@ rcloud sync [--path-id <ID>]... [--tags tag1,tag2] [--direction <push|pull>] [-F
 - `--metadata KEY=VALUE` (repeatable): extra metadata to attach on push. Without
   it, an interactive push asks for metadata keys (Enter skips). Keys starting
   with `rcloud-` are reserved.
+  If the remote object already has user metadata, push lists it in a
+  multi-select (all preselected) and asks each kept value, prefilled. A
+  `--metadata` value that differs from the remote one wins as the default, and
+  the prompt shows the value it overwrites. Unselected keys are blanked.
 - `sync` (no subcommand) syncs several paths: repeat `--path-id`, add `--tags`,
   or give neither to pick them from a multi-select.
 - `sync status [--path-id <ID>]... [--tags ..]` compares the local hash, the hash of the last sync and the remote
@@ -144,6 +148,11 @@ when it matches the local content. This needs a backend that stores custom
 metadata (Google Drive does); rcloud detects that from
 `rclone backend features` when you add a remote, and falls back to the plain
 flow on backends that do not.
+
+User metadata is stored as `rcloud-user-<KEY>`, so it stays apart from rcloud's
+own keys and from what the backend adds (`mtime`, `owner`, ...). Some backends
+(Drive) merge metadata on overwrite and cannot delete a key, so a dropped key is
+written with an empty value, which reads as absent.
 
 ### Other
 

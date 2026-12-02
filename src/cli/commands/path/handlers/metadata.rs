@@ -88,12 +88,25 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     println!("{}", Style::new().bold().apply_to(&remote_path));
 
+    let user = utils::user_metadata(&metadata);
+
+    if *context.local.all {
+        for (key, value) in &user {
+            println!("  {} = {}", key_style.apply_to(key), value);
+        }
+    }
+
     for (key, value) in &metadata {
-        if !*context.local.all && key != utils::HASH_METADATA_KEY {
+        let is_user = key.starts_with(utils::USER_METADATA_PREFIX);
+
+        if is_user || (!*context.local.all && key != utils::HASH_METADATA_KEY) {
             continue;
         }
 
-        println!("  {} = {}", key_style.apply_to(key), value);
+        match key.starts_with("rcloud-") {
+            true => println!("  {} = {}", key_style.apply_to(key), value),
+            false => println!("  {}", dim_style.apply_to(format!("{} = {}", key, value))),
+        }
     }
 
     match (
