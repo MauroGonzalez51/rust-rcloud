@@ -111,6 +111,35 @@ impl Registry {
         }
     }
 
+    /// Checks the invariants a hand-edited registry must keep: ids are unique
+    /// and every path points at a remote that exists.
+    ///
+    /// # Errors
+    /// Returns an error naming the first problem found.
+    pub fn validate(&self) -> anyhow::Result<()> {
+        for (i, remote) in self.remotes.iter().enumerate() {
+            if self.remotes[..i].iter().any(|r| r.id == remote.id) {
+                bail!("remote id '{}' is used more than once", remote.id);
+            }
+        }
+
+        for (i, path) in self.paths.iter().enumerate() {
+            if self.paths[..i].iter().any(|p| p.id == path.id) {
+                bail!("path id '{}' is used more than once", path.id);
+            }
+
+            if !self.remotes.iter().any(|r| r.id == path.remote_id) {
+                bail!(
+                    "path '{}' points at remote id '{}', which does not exist",
+                    path.id,
+                    path.remote_id
+                );
+            }
+        }
+
+        Ok(())
+    }
+
     /// Runs `function` against a mutable registry and persists the result.
     ///
     /// If saving fails, the in-memory state is restored to the snapshot taken

@@ -17,6 +17,7 @@ use_handlers! {
     simple: {
         (remote, list),
         (path, list),
+        (registry, edit),
         (configure, setup)
     },
     with_args: {
@@ -128,6 +129,12 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                         path_id: id,
                         all,
                     }))?;
+                }
+            },
+
+            Commands::Registry { action } => match action {
+                commands::registry::command::RegistryCommand::Edit => {
+                    registry_edit(context)?;
                 }
             },
 

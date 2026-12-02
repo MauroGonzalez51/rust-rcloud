@@ -92,3 +92,44 @@ fn tx_rolls_back_in_memory_when_save_fails() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+fn registry_from(json: &str) -> Registry {
+    serde_json::from_str(json).expect("test registry json")
+}
+
+#[test]
+fn validate_accepts_consistent_registry() {
+    let registry = registry_from(
+        r#"{"remotes":[{"id":"r1","remote_name":"drive","provider":"drive"}],
+            "paths":[{"id":"p1","remote_id":"r1","local_path":"/a","remote_path":"a","hooks":{}}]}"#,
+    );
+
+    assert!(registry.validate().is_ok());
+}
+
+#[test]
+fn validate_rejects_path_pointing_at_missing_remote() {
+    let registry = registry_from(
+        r#"{"remotes":[],
+            "paths":[{"id":"p1","remote_id":"gone","local_path":"/a","remote_path":"a","hooks":{}}]}"#,
+    );
+
+    let err = registry.validate().unwrap_err().to_string();
+    assert!(err.contains("gone"), "unexpected message: {err}");
+}
+
+#[test]
+fn validate_rejects_duplicate_ids() {
+    let duplicate_remotes = registry_from(
+        r#"{"remotes":[{"id":"r1","remote_name":"a","provider":"x"},
+                       {"id":"r1","remote_name":"b","provider":"x"}]}"#,
+    );
+    assert!(duplicate_remotes.validate().is_err());
+
+    let duplicate_paths = registry_from(
+        r#"{"remotes":[{"id":"r1","remote_name":"a","provider":"x"}],
+            "paths":[{"id":"p1","remote_id":"r1","local_path":"/a","remote_path":"a","hooks":{}},
+                     {"id":"p1","remote_id":"r1","local_path":"/b","remote_path":"b","hooks":{}}]}"#,
+    );
+    assert!(duplicate_paths.validate().is_err());
+}
