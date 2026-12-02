@@ -5,7 +5,7 @@ use anyhow::Context;
 ///
 /// - `ids` and/or `tags` given: the listed paths plus the ones carrying any of
 ///   the tags, without duplicates (an unknown id is an error).
-/// - neither given: a multi-select over every path.
+/// - neither given: a multi-select over every path, all selected by default.
 pub fn resolve_paths(
     registry: &Registry,
     ids: &[String],
@@ -23,7 +23,10 @@ pub fn resolve_paths(
             return Ok(Vec::new());
         }
 
+        let all: Vec<usize> = (0..options.len()).collect();
+
         return Ok(inquire::MultiSelect::new(message, options)
+            .with_default(&all)
             .with_vim_mode(true)
             .raw_prompt()
             .context("failed to select paths")?

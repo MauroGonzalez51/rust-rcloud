@@ -9,6 +9,7 @@ use crate::{
     utils::hash,
 };
 use console::Style;
+use rayon::prelude::*;
 
 #[derive(Clone, Default)]
 pub struct LocalArgs<'a> {
@@ -56,12 +57,7 @@ fn classify(
     }
 }
 
-fn inspect(
-    context: &CommandContext<LocalArgs>,
-    rclone: &dyn RcloneRunner,
-    path: &PathConfig,
-    remote: Remote,
-) -> anyhow::Result<State> {
+fn inspect(rclone: &dyn RcloneRunner, path: &PathConfig, remote: &Remote) -> anyhow::Result<State> {
     let local_path = std::path::PathBuf::from(&path.local_path);
 
     let local = match local_path.exists() {
@@ -69,12 +65,9 @@ fn inspect(
         false => None,
     };
 
-    let remote =
-        remote::Utils::ensure_features(std::sync::Arc::clone(&context.registry), rclone, remote);
-
     let remote_hash = match remote.supports_metadata() {
         true => {
-            let (location, _) = utils::remote_location(&remote, path, &path.hooks.pull);
+            let (location, _) = utils::remote_location(remote, path, &path.hooks.pull);
 
             rclone
                 .metadata(&location)?
@@ -120,33 +113,49 @@ pub fn sync_status(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let rclone = HookDependencies::production(&context.global.rclone).rclone;
 
-    for path in &paths {
-        let (label, style, hint) = match remotes.iter().find(|r| r.id == path.remote_id) {
-            None => (
-                "error",
-                Style::new().red(),
-                "remote does not exist".to_string(),
-            ),
-            Some(remote) => match inspect(&context, rclone.as_ref(), path, remote.clone()) {
-                Ok(State::Unchanged) => ("unchanged", Style::new().green(), String::new()),
-                Ok(State::LocalChanged) => ("local changed", Style::new().yellow(), "push".into()),
-                Ok(State::RemoteChanged) => {
-                    ("remote changed", Style::new().yellow(), "pull".into())
-                }
-                Ok(State::Diverged) => (
-                    "diverged",
-                    Style::new().red(),
-                    "both changed since last sync".into(),
-                ),
-                Ok(State::NeverSynced) => ("never synced", Style::new().cyan(), "push".into()),
-                Ok(State::LocalMissing) => ("local missing", Style::new().cyan(), "pull".into()),
-                Ok(State::RemoteUnknown) => (
-                    "remote unknown",
-                    Style::new().dim(),
-                    "no remote hash; local matches last sync".into(),
-                ),
-                Err(err) => ("error", Style::new().red(), err.to_string()),
+    // Feature detection may write the registry, so it runs once per remote,
+    // before the parallel part.
+    let remotes: Vec<Remote> = remotes
+        .into_iter()
+        .map(|remote| {
+            remote::Utils::ensure_features(
+                std::sync::Arc::clone(&context.registry),
+                rclone.as_ref(),
+                remote,
+            )
+        })
+        .collect();
+
+    // Hashing is CPU bound and the remote lookups wait on rclone: do every path
+    // in parallel. `collect` keeps the input order for printing.
+    let states: Vec<anyhow::Result<State>> = paths
+        .par_iter()
+        .map(
+            |path| match remotes.iter().find(|r| r.id == path.remote_id) {
+                None => Err(anyhow::anyhow!("remote does not exist")),
+                Some(remote) => inspect(rclone.as_ref(), path, remote),
             },
+        )
+        .collect();
+
+    for (path, state) in paths.iter().zip(states) {
+        let (label, style, hint) = match state {
+            Ok(State::Unchanged) => ("unchanged", Style::new().green(), String::new()),
+            Ok(State::LocalChanged) => ("local changed", Style::new().yellow(), "push".into()),
+            Ok(State::RemoteChanged) => ("remote changed", Style::new().yellow(), "pull".into()),
+            Ok(State::Diverged) => (
+                "diverged",
+                Style::new().red(),
+                "both changed since last sync".into(),
+            ),
+            Ok(State::NeverSynced) => ("never synced", Style::new().cyan(), "push".into()),
+            Ok(State::LocalMissing) => ("local missing", Style::new().cyan(), "pull".into()),
+            Ok(State::RemoteUnknown) => (
+                "remote unknown",
+                Style::new().dim(),
+                "no remote hash; local matches last sync".into(),
+            ),
+            Err(err) => ("error", Style::new().red(), err.to_string()),
         };
 
         println!(
