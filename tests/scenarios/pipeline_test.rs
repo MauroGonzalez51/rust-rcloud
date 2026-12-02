@@ -391,6 +391,7 @@ fn unused_dependencies() -> HookDependencies {
             _: &str,
             _: &str,
             _: &[(&str, &str)],
+            _: bool,
         ) -> anyhow::Result<std::process::ExitStatus> {
             panic!("transform must not run rclone");
         }

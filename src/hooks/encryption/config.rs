@@ -67,7 +67,7 @@ impl EncryptionHookConfig {
     }
 
     fn password() -> Password<'static> {
-        Password::new("Enter encryption password:")
+        Password::new("Encryption password")
             .with_validator(inquire::validator::MinLengthValidator::new(1))
     }
 }

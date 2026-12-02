@@ -24,7 +24,7 @@ pub fn path_remove(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     let path_id = match context.local.path_id {
         Some(value) => value,
         None => {
-            &path::Prompt::path_config("Select a record:", std::sync::Arc::clone(&context.registry))
+            &path::Prompt::path_config("Path to remove", std::sync::Arc::clone(&context.registry))
                 .context("failed to select path config")?
         }
     };

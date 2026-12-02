@@ -8,6 +8,27 @@ pub enum SyncCommand {
     All {
         #[arg(long, value_name = "...TAGS", help = "comma separated tags to sync")]
         tags: Vec<String>,
+
+        #[arg(long, value_enum, help = "Sync direction (asked once when omitted)")]
+        direction: Option<HookExecType>,
+
+        #[arg(short = 'F', long, help = "Force sending to remote")]
+        force: bool,
+
+        #[arg(
+            short = 'C',
+            long,
+            help = "Clean target directory before executing workflow"
+        )]
+        clean: bool,
+
+        #[arg(
+            long,
+            value_name = "KEY=VALUE",
+            value_parser = crate::cli::commands::sync::utils::parse_entry,
+            help = "Extra metadata to attach on push (repeatable)"
+        )]
+        metadata: Vec<(String, String)>,
     },
     #[command(about = "Sync a specific path by ID")]
     Path {

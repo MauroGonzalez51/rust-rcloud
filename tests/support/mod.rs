@@ -59,6 +59,7 @@ impl RcloneRunner for MockRcloneRunner {
         src: &str,
         dst: &str,
         metadata: &[(&str, &str)],
+        _overwrite: bool,
     ) -> anyhow::Result<std::process::ExitStatus> {
         self.record(&["transfer", src, dst]);
 

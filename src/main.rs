@@ -4,7 +4,10 @@ mod hooks;
 mod tui;
 mod utils;
 
-use crate::{cli::run, utils::logger};
+use crate::{
+    cli::run,
+    utils::{is_cancelled, logger},
+};
 use dotenvy::dotenv;
 
 fn main() {
@@ -16,6 +19,11 @@ fn main() {
     }
 
     if let Err(err) = run::run() {
+        if is_cancelled(&err) {
+            crate::log_warn!("cancelled");
+            std::process::exit(130);
+        }
+
         logger().with_context(&err);
         std::process::exit(1);
     }

@@ -94,6 +94,11 @@ pub enum Hooks {
     Encryption,
 }
 
+impl Hooks {
+    /// Every hook kind, in menu order.
+    pub const ALL: [Hooks; 3] = [Hooks::Zip, Hooks::Backup, Hooks::Encryption];
+}
+
 impl std::fmt::Display for Hooks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

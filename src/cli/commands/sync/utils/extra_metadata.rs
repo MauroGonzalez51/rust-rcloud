@@ -47,8 +47,8 @@ pub fn ensure_unique(entries: &[(String, String)]) -> anyhow::Result<()> {
 
 /// Interactively collects extra `key -> value` metadata to attach to a push.
 ///
-/// Asks `y/n` first (default no), then loops over key/value prompts until an
-/// empty key is entered. Keys using the reserved `rcloud-` prefix and
+/// Asks for keys in a loop: Enter on an empty key skips (first round) or
+/// finishes (later rounds). Keys using the reserved `rcloud-` prefix and
 /// duplicates are rejected and asked again.
 ///
 /// # Errors
@@ -56,16 +56,13 @@ pub fn ensure_unique(entries: &[(String, String)]) -> anyhow::Result<()> {
 pub fn prompt_extra_metadata() -> anyhow::Result<Vec<(String, String)>> {
     let mut entries: Vec<(String, String)> = Vec::new();
 
-    if !inquire::Confirm::new("Add extra metadata?")
-        .with_default(false)
-        .prompt()
-        .context("failed to prompt user")?
-    {
-        return Ok(entries);
-    }
-
     loop {
-        let key = inquire::Text::new("Key (empty to finish):")
+        let message = match entries.is_empty() {
+            true => "Metadata key (Enter to skip)",
+            false => "Metadata key (Enter to finish)",
+        };
+
+        let key = inquire::Text::new(message)
             .prompt()
             .context("failed to read metadata key")?;
         let key = key.trim();
@@ -84,7 +81,7 @@ pub fn prompt_extra_metadata() -> anyhow::Result<Vec<(String, String)>> {
             continue;
         }
 
-        let value = inquire::Text::new(&format!("Value for '{}':", key))
+        let value = inquire::Text::new(&format!("Value for '{}'", key))
             .prompt()
             .context("failed to read metadata value")?;
 

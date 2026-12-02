@@ -4,7 +4,7 @@ use crate::{
         context::CommandContext,
     },
     config::prelude::*,
-    log_debug, log_warn, utils,
+    log_debug, log_success, log_warn, utils,
 };
 use anyhow::Context;
 use inquire::Confirm;
@@ -42,7 +42,7 @@ pub fn path_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let local_path = match context.local.local_path {
         Some(value) => value,
-        None => &path::Prompt::path("local path:")
+        None => &path::Prompt::path("Local path")
             .prompt()
             .context("failed to get local path")?,
     };
@@ -52,7 +52,7 @@ pub fn path_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         Err(_) => {
             let expanded = shellexpand::tilde(local_path).to_string();
 
-            let create = Confirm::new("The local path does not exist. Create it?")
+            let create = Confirm::new("Local path does not exist. Create it?")
                 .with_default(true)
                 .prompt()
                 .context("failed to get confirmation")?;
@@ -96,7 +96,8 @@ pub fn path_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let remote_path = match context.local.remote_path {
         Some(value) => value,
-        None => &path::Prompt::path("remote path:")
+        None => &path::Prompt::path("Remote path")
+            .with_help_message("path inside the remote, e.g. backups/minecraft")
             .prompt()
             .context("failed to get remote path")?,
     };
@@ -126,17 +127,24 @@ pub fn path_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     log_debug!("using path_config: {:?}", path_config);
 
-    let confirm_save = Confirm::new("Save this configuration?")
-        .with_default(true)
-        .prompt()
-        .context("failed to get confirmation")?;
+    let summary = format!(
+        "{} -> {} (push hooks: {}, pull hooks: {}, tags: {})",
+        path_config.local_path,
+        path_config.remote_path,
+        path_config.hooks.push.len(),
+        path_config.hooks.pull.len(),
+        match path_config.tags.is_empty() {
+            true => "none".to_string(),
+            false => path_config.tags.join(", "),
+        }
+    );
 
-    if confirm_save {
-        context
-            .with_registry()?
-            .tx(|rgx| rgx.paths.push(path_config))
-            .context("failed to execute transaction")?;
-    }
+    context
+        .with_registry()?
+        .tx(|rgx| rgx.paths.push(path_config))
+        .context("failed to execute transaction")?;
+
+    log_success!("added path: {}", summary);
 
     Ok(())
 }

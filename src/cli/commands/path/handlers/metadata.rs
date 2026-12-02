@@ -33,7 +33,7 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     let path_id = match context.local.path_id {
         Some(value) => value.clone(),
         None => path::Prompt::path_config(
-            "Select a record:",
+            "Path",
             std::sync::Arc::clone(&context.registry),
         )
         .context("failed to select path config")?

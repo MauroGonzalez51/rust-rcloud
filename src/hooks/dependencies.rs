@@ -28,12 +28,15 @@ pub trait RcloneRunner: Send + Sync {
     /// fixed transfer flags (`--progress --checksum --transfers=8
     /// --checkers=16`) are applied internally. Each `(key, value)` in
     /// `metadata` is stored as user metadata on the uploaded object (empty
-    /// means no metadata flags are passed).
+    /// means no metadata flags are passed). With `overwrite`, an identical
+    /// destination is rewritten instead of skipped, so changed metadata lands
+    /// on it.
     fn transfer(
         &self,
         src: &str,
         dst: &str,
         metadata: &[(&str, &str)],
+        overwrite: bool,
     ) -> anyhow::Result<std::process::ExitStatus>;
 
     /// Reads the metadata of the single object at `remote_path` via
@@ -126,6 +129,7 @@ impl RcloneRunner for ProcessRcloneRunner {
         src: &str,
         dst: &str,
         metadata: &[(&str, &str)],
+        overwrite: bool,
     ) -> anyhow::Result<std::process::ExitStatus> {
         // `copyto` preserves the destination name for a single file; `copy`
         // mirrors a directory's contents.
@@ -136,6 +140,10 @@ impl RcloneRunner for ProcessRcloneRunner {
 
         let mut args = vec![verb.to_string(), src.to_string(), dst.to_string()];
         args.extend(TRANSFER_FLAGS.iter().map(|f| f.to_string()));
+
+        if overwrite {
+            args.push("--ignore-times".to_string());
+        }
 
         if !metadata.is_empty() {
             args.push("--metadata".to_string());
@@ -227,7 +235,7 @@ pub struct InteractivePasswordProvider;
 
 impl PasswordProvider for InteractivePasswordProvider {
     fn get(&self) -> anyhow::Result<String> {
-        inquire::Password::new("Enter encryption password:")
+        inquire::Password::new("Encryption password")
             .without_confirmation()
             .with_display_mode(inquire::PasswordDisplayMode::Masked)
             .prompt()

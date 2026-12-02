@@ -25,9 +25,7 @@ pub fn remote_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     let remote_name = match context.local.name {
         Some(value) => value,
         None => &remote::Prompt::name()
-            .with_help_message(
-                "Must be the same that you inserted when configuring the remote in 'rcloud'",
-            )
+            .with_help_message("must match a name from `rclone listremotes`, without the colon")
             .prompt()
             .context("failed to create prompt")?
             .clone(),

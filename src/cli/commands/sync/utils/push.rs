@@ -31,7 +31,8 @@ pub struct PushOptions<'a> {
     /// Skip the unchanged-content check when `true`.
     pub force: &'a bool,
     /// Extra user metadata attached to the remote object, besides the hash.
-    pub metadata: &'a [(String, String)],
+    /// `None` asks interactively, once the push is known to be needed.
+    pub metadata: Option<&'a [(String, String)]>,
 }
 
 /// Pushes a configured path to its remote.
@@ -74,6 +75,15 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
     }
 
     utils::check_hooks(options.hooks, &HookExecType::Push);
+
+    let prompted_metadata;
+    let extra_metadata: &[(String, String)] = match options.metadata {
+        Some(entries) => entries,
+        None => {
+            prompted_metadata = utils::prompt_extra_metadata()?;
+            &prompted_metadata
+        }
+    };
 
     let dependencies = crate::hooks::prelude::HookDependencies::production(options.paths.rclone);
 
@@ -149,12 +159,7 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
 
     let metadata: Vec<(&str, &str)> =
         std::iter::once((utils::HASH_METADATA_KEY, processed_hash.as_str()))
-            .chain(
-                options
-                    .metadata
-                    .iter()
-                    .map(|(k, v)| (k.as_str(), v.as_str())),
-            )
+            .chain(extra_metadata.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .collect();
 
     let status = dependencies.rclone.transfer(
@@ -163,6 +168,7 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
             .context("failed to convert final_path to str")?,
         &remote_dest,
         &metadata,
+        *options.force,
     )?;
 
     if !status.success() {

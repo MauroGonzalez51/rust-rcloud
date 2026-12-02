@@ -7,13 +7,11 @@ pub struct Utils;
 
 impl Prompt {
     pub fn name() -> Text<'static, 'static> {
-        Text::new("Provide the remote name:")
-            .with_validator(inquire::validator::MinLengthValidator::new(1))
+        Text::new("Remote name").with_validator(inquire::validator::MinLengthValidator::new(1))
     }
 
     pub fn provider() -> Text<'static, 'static> {
-        Text::new("Provide the remote provider:")
-            .with_validator(inquire::validator::MinLengthValidator::new(1))
+        Text::new("Remote provider").with_validator(inquire::validator::MinLengthValidator::new(1))
     }
 
     pub fn remote<F>(
@@ -41,8 +39,7 @@ impl Prompt {
 
         let mut select = Select::new(prompt, display_options)
             .with_vim_mode(true)
-            .with_page_size(10)
-            .with_help_message("<remote_name> (<remote_provider>) [<...remote_id>]");
+            .with_page_size(10);
 
         if let Some(modifier) = f {
             select = modifier(select);

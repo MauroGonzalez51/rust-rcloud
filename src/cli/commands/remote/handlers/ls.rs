@@ -38,10 +38,8 @@ pub fn remote_ls(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let path_id = match context.local.path_config {
         Some(id) => id,
-        None => {
-            &path::Prompt::path_config("Select the path:", std::sync::Arc::clone(&context.registry))
-                .context("failed to select path")?
-        }
+        None => &path::Prompt::path_config("Path", std::sync::Arc::clone(&context.registry))
+            .context("failed to select path")?,
     };
 
     let binding = context.with_registry()?;

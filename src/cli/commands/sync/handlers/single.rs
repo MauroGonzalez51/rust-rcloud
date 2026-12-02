@@ -15,7 +15,9 @@ pub struct LocalArgs<'a> {
     pub path_id: &'a Option<String>,
     pub force: &'a Option<bool>,
     pub clean: &'a Option<bool>,
-    pub metadata: &'a [(String, String)],
+    /// Metadata to attach on push. `None` asks interactively; `Some` is used
+    /// as given (even when empty).
+    pub metadata: &'a Option<Vec<(String, String)>>,
 }
 
 impl<'a> Default for LocalArgs<'a> {
@@ -25,7 +27,18 @@ impl<'a> Default for LocalArgs<'a> {
             path_id: &None,
             force: &None,
             clean: &None,
-            metadata: &[],
+            metadata: &None,
+        }
+    }
+}
+
+struct DirectionOption(HookExecType);
+
+impl std::fmt::Display for DirectionOption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.0 {
+            HookExecType::Push => write!(f, "Push (local -> remote)"),
+            HookExecType::Pull => write!(f, "Pull (remote -> local)"),
         }
     }
 }
@@ -33,22 +46,28 @@ impl<'a> Default for LocalArgs<'a> {
 pub fn sync_single(
     context: CommandContext<LocalArgs>,
 ) -> anyhow::Result<CommandContext<LocalArgs>> {
-    let direction = match context.local.direction {
-        Some(value) => value,
-        None => &HookExecType::select("Select direction:")
-            .with_vim_mode(true)
-            .prompt()
-            .context("failed to select direction")?,
-    };
-
     let path_id = match context.local.path_id {
         Some(value) => value.clone(),
-        None => path::Prompt::path_config(
-            "Select the path to sync:",
-            std::sync::Arc::clone(&context.registry),
-        )
-        .context("failed to select path")?
-        .clone(),
+        None => path::Prompt::path_config("Path", std::sync::Arc::clone(&context.registry))
+            .context("failed to select path")?
+            .clone(),
+    };
+
+    let direction = match context.local.direction {
+        Some(value) => *value,
+        None => {
+            inquire::Select::new(
+                "Direction",
+                vec![
+                    DirectionOption(HookExecType::Push),
+                    DirectionOption(HookExecType::Pull),
+                ],
+            )
+            .with_vim_mode(true)
+            .prompt()
+            .context("failed to select direction")?
+            .0
+        }
     };
 
     let path_config = context
@@ -69,51 +88,35 @@ pub fn sync_single(
 
     let hooks = &path_config.hooks;
 
-    if let Some(force) = context.local.force
-        && *force
-    {
+    let force = context.local.force.unwrap_or(false);
+    let clean = context.local.clean.unwrap_or(false);
+
+    if force {
         log_warn!("using force option");
     }
 
-    if let Some(clean) = context.local.clean
-        && *clean
-    {
+    if clean && matches!(direction, HookExecType::Pull) {
         log_info!(
-            "local directory {} will be cleaned when using {}",
-            path_config.local_path,
-            HookExecType::Pull
+            "local directory {} will be cleaned before pulling",
+            path_config.local_path
         );
     }
 
-    let force = match context.local.force {
-        Some(value) => value,
-        None => &inquire::Confirm::new("Should we use force option?")
-            .with_default(false)
-            .prompt()
-            .context("failed to prompt user")?,
-    };
-
-    let clean = match context.local.clean {
-        Some(value) => value,
-        None => &inquire::Confirm::new("Should we use clean option?")
-            .with_default(true)
-            .prompt()
-            .context("failed to prompt user")?,
-    };
-
-    if matches!(direction, HookExecType::Pull) && !context.local.metadata.is_empty() {
+    if matches!(direction, HookExecType::Pull)
+        && context
+            .local
+            .metadata
+            .as_ref()
+            .is_some_and(|entries| !entries.is_empty())
+    {
         log_warn!("--metadata is only used on push. ignoring");
     }
 
     match direction {
         HookExecType::Push => {
-            let metadata = match context.local.metadata.is_empty() {
-                true => utils::prompt_extra_metadata()?,
-                false => {
-                    utils::ensure_unique(context.local.metadata)?;
-                    context.local.metadata.to_vec()
-                }
-            };
+            if let Some(entries) = context.local.metadata {
+                utils::ensure_unique(entries)?;
+            }
 
             utils::push(utils::push::PushOptions {
                 config: &context.config,
@@ -124,8 +127,8 @@ pub fn sync_single(
                     path_config: &path_config,
                 },
                 hooks: &hooks.push,
-                force,
-                metadata: &metadata,
+                force: &force,
+                metadata: context.local.metadata.as_deref(),
             })?
         }
 
@@ -138,8 +141,8 @@ pub fn sync_single(
                 path_config: &path_config,
             },
             hooks: &hooks.pull,
-            clean,
-            force,
+            clean: &clean,
+            force: &force,
         })?,
     }
 

@@ -36,7 +36,7 @@ pub fn remote_remove(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
                 .context("remote not found")?
         }
         None => remote::Prompt::remote::<fn(inquire::Select<String>) -> inquire::Select<String>>(
-            "Select a remote to remove:",
+            "Remote to remove",
             std::sync::Arc::clone(&context.registry),
             None,
         )

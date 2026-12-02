@@ -42,7 +42,7 @@ pub fn remote_update(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
                 .context("remote not found")?
         }
         None => remote::Prompt::remote::<fn(inquire::Select<String>) -> inquire::Select<String>>(
-            "Select a remote to update:",
+            "Remote to update",
             std::sync::Arc::clone(&context.registry),
             None,
         )

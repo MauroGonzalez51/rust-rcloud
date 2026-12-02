@@ -35,7 +35,7 @@ pub fn configure_setup(context: CommandContext) -> anyhow::Result<()> {
     if registry_path.exists() {
         log_warn!("registry file already exists. configuration may already be initialized.");
 
-        let should_continue = inquire::Confirm::new("continue anyway?")
+        let should_continue = inquire::Confirm::new("Registry already exists. Continue setup?")
             .with_default(false)
             .prompt()
             .context("failed to prompt confirmation")?;

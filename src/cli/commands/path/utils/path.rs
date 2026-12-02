@@ -12,8 +12,8 @@ impl Prompt {
     where
         F: FnOnce(Select<'_, String>) -> Select<'_, String>,
     {
-        let remote = remote::Prompt::remote("Select a remote:", registry, f)
-            .context("failed to select remote")?;
+        let remote =
+            remote::Prompt::remote("Remote", registry, f).context("failed to select remote")?;
 
         Ok(remote.id.clone())
     }
@@ -44,7 +44,6 @@ impl Prompt {
         let selected = Select::new(prompt, display_options)
             .with_vim_mode(true)
             .with_page_size(10)
-            .with_help_message("<local_path> -> <remote_path>")
             .prompt()
             .context("failed to create select prompt")?;
 

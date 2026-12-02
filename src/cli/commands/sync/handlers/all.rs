@@ -1,15 +1,35 @@
 use crate::{
     cli::{
-        commands::{path::utils::tags, sync::handlers::single},
+        commands::{
+            path::utils::tags,
+            sync::{handlers::single, utils},
+        },
         context::CommandContext,
     },
+    config::prelude::HookExecType,
     log_error, log_info, log_success, log_warn,
 };
 use anyhow::Context;
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct LocalArgs<'a> {
     pub tags: &'a [String],
+    pub direction: &'a Option<HookExecType>,
+    pub force: &'a Option<bool>,
+    pub clean: &'a Option<bool>,
+    pub metadata: &'a [(String, String)],
+}
+
+impl<'a> Default for LocalArgs<'a> {
+    fn default() -> Self {
+        Self {
+            tags: &[],
+            direction: &None,
+            force: &None,
+            clean: &None,
+            metadata: &[],
+        }
+    }
 }
 
 pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
@@ -36,6 +56,24 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     log_success!("found {} path(s) to sync", matching_paths_ids.len());
 
+    if matching_paths_ids.is_empty() {
+        return Ok(());
+    }
+
+    let direction = match context.local.direction {
+        Some(value) => *value,
+        None => inquire::Select::new(
+            "Direction (for all paths)",
+            vec![HookExecType::Push, HookExecType::Pull],
+        )
+        .with_vim_mode(true)
+        .prompt()
+        .context("failed to select direction")?,
+    };
+
+    utils::ensure_unique(context.local.metadata)?;
+    let metadata = Some(context.local.metadata.to_vec());
+
     for path_id in matching_paths_ids {
         let path_info = context
             .with_registry()?
@@ -48,11 +86,11 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
             log_success!("Sync path: {} -> {}", local_path, remote_path);
 
             let args = single::LocalArgs {
-                direction: &None,
+                direction: &Some(direction),
                 path_id: &Some(path_id),
-                force: &None,
-                clean: &None,
-                metadata: &[],
+                force: context.local.force,
+                clean: context.local.clean,
+                metadata: &metadata,
             };
 
             let path_context = context.with_args(args);
@@ -70,10 +108,11 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
                         err
                     );
 
-                    let should_continue = inquire::Confirm::new("continue?")
-                        .with_default(true)
-                        .prompt()
-                        .context("failed to get confirmation")?;
+                    let should_continue =
+                        inquire::Confirm::new("Continue with the remaining paths?")
+                            .with_default(true)
+                            .prompt()
+                            .context("failed to get confirmation")?;
 
                     if !should_continue {
                         log_warn!("sync aborted by user");

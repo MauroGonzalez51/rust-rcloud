@@ -132,8 +132,20 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
             },
 
             Commands::Sync { action } => match action {
-                commands::sync::command::SyncCommand::All { tags } => {
-                    sync_all(context.with_args(SyncAllArgs { tags }))?;
+                commands::sync::command::SyncCommand::All {
+                    tags,
+                    direction,
+                    force,
+                    clean,
+                    metadata,
+                } => {
+                    sync_all(context.with_args(SyncAllArgs {
+                        tags,
+                        direction,
+                        force: if *force { &Some(true) } else { &None },
+                        clean: if *clean { &Some(true) } else { &None },
+                        metadata,
+                    }))?;
                 }
 
                 commands::sync::command::SyncCommand::Path {
@@ -143,12 +155,14 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                     clean,
                     metadata,
                 } => {
+                    let metadata = (!metadata.is_empty()).then(|| metadata.clone());
+
                     sync_single(context.with_args(SyncSingleArgs {
                         direction,
                         path_id,
                         force: if *force { &Some(true) } else { &None },
                         clean: if *clean { &Some(true) } else { &None },
-                        metadata,
+                        metadata: &metadata,
                     }))?;
                 }
             },

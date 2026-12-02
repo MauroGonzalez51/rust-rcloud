@@ -86,6 +86,7 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
             .to_str()
             .context("failed to convert tempdir path to str")?,
         &[],
+        false,
     )?;
 
     if !status.success() {

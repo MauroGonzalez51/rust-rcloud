@@ -4,7 +4,7 @@ use crate::{
     log_info,
 };
 use anyhow::Context;
-use inquire::Text;
+use inquire::{CustomType, Text, validator::Validation};
 
 impl HookBuilderTrait for ZipHookConfig {
     fn build(exec: HookExecType) -> anyhow::Result<HookConfig> {
@@ -14,20 +14,17 @@ impl HookBuilderTrait for ZipHookConfig {
             HookExecType::Push => {
                 let level = Self::level()
                     .prompt()
-                    .context("failed to get compression level")?
-                    .parse::<i64>()
-                    .context("failed to parse compresion level")?;
+                    .context("failed to get compression level")?;
 
-                let exclude = Self::exclude()
-                    .prompt_skippable()
-                    .context("failed to get exclude patterns")?;
+                let exclude: Vec<String> = Self::exclude()
+                    .prompt()
+                    .context("failed to get exclude patterns")?
+                    .split(',')
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty())
+                    .collect();
 
-                let exclude = exclude.map(|s| {
-                    s.split(',')
-                        .map(|p| p.trim().to_string())
-                        .filter(|p| !p.is_empty())
-                        .collect()
-                });
+                let exclude = (!exclude.is_empty()).then_some(exclude);
 
                 Ok(HookConfig::Zip(Self {
                     exec: HookExecType::Push,
@@ -45,11 +42,20 @@ impl HookBuilderTrait for ZipHookConfig {
 }
 
 impl ZipHookConfig {
-    fn level() -> Text<'static, 'static> {
-        Text::new("Compresion level (0-9):").with_default("9")
+    fn level() -> CustomType<'static, i64> {
+        CustomType::new("Compression level")
+            .with_default(9)
+            .with_help_message("0 is fastest, 9 is smallest")
+            .with_error_message("Enter a whole number")
+            .with_validator(|level: &i64| {
+                Ok(match (0..=9).contains(level) {
+                    true => Validation::Valid,
+                    false => Validation::Invalid("Enter a number from 0 to 9".into()),
+                })
+            })
     }
 
     fn exclude() -> Text<'static, 'static> {
-        Text::new("Exclude patterns:").with_help_message("comma-separated, glob only, optional")
+        Text::new("Exclude patterns (comma-separated globs, Enter to skip)")
     }
 }
