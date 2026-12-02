@@ -32,14 +32,6 @@ pub struct SyncBatchArgs {
         help = "Clean target directory before executing workflow"
     )]
     pub clean: bool,
-
-    #[arg(
-        long,
-        value_name = "KEY=VALUE",
-        value_parser = crate::cli::commands::sync::utils::parse_entry,
-        help = "Extra metadata to attach on push (repeatable)"
-    )]
-    pub metadata: Vec<(String, String)>,
 }
 
 #[derive(Debug, Subcommand)]

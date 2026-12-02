@@ -15,7 +15,6 @@ pub struct LocalArgs<'a> {
     pub direction: &'a Option<HookExecType>,
     pub force: &'a Option<bool>,
     pub clean: &'a Option<bool>,
-    pub metadata: &'a [(String, String)],
 }
 
 impl<'a> Default for LocalArgs<'a> {
@@ -26,7 +25,6 @@ impl<'a> Default for LocalArgs<'a> {
             direction: &None,
             force: &None,
             clean: &None,
-            metadata: &[],
         }
     }
 }
@@ -56,9 +54,6 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         .context("failed to select direction")?,
     };
 
-    utils::ensure_unique(context.local.metadata)?;
-    let metadata = Some(context.local.metadata.to_vec());
-
     for path_id in matching_paths_ids {
         let path_info = context
             .with_registry()?
@@ -75,7 +70,7 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
                 path_id: &Some(path_id),
                 force: context.local.force,
                 clean: context.local.clean,
-                metadata: &metadata,
+                metadata: &None,
             };
 
             let path_context = context.with_args(args);

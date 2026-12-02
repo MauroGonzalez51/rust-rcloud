@@ -145,7 +145,6 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                         direction: &batch.direction,
                         force: if batch.force { &Some(true) } else { &None },
                         clean: if batch.clean { &Some(true) } else { &None },
-                        metadata: &batch.metadata,
                     }))?;
                 }
 

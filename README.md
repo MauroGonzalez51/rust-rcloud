@@ -120,7 +120,7 @@ rcloud path metadata [--id <ID>] [--all]  # show the metadata stored on the remo
 ```bash
 rcloud sync status [--path-id <ID>]... [--tags tag1,tag2]
 rcloud sync path <PATH_ID> --direction <push|pull> [-F|--force] [-C|--clean] [--metadata KEY=VALUE]...
-rcloud sync [--path-id <ID>]... [--tags tag1,tag2] [--direction <push|pull>] [-F] [-C] [--metadata KEY=VALUE]...
+rcloud sync [--path-id <ID>]... [--tags tag1,tag2] [--direction <push|pull>] [-F] [-C]
 ```
 
 - `--force` / `-F`: sync even if the content hash is unchanged. A forced push
