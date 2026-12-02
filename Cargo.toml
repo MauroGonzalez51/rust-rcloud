@@ -4,7 +4,7 @@ authors = ["MauroGonzalez51"]
 license = "MIT"
 description = "CLI wrapper for rclone"
 repository = "https://github.com/MauroGonzalez51/rust-rcloud"
-version = "0.6.2"
+version = "0.7.0"
 edition = "2024"
 
 [package.metadata.wix]
