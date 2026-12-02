@@ -13,7 +13,7 @@
 //! `Hook::process` can run without a terminal or a real `rclone`.
 
 use anyhow::Context;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// Runs `rclone` subcommands on behalf of the pipeline.
@@ -48,6 +48,15 @@ pub trait RcloneRunner: Send + Sync {
     /// `Ok(true)` when the copy succeeded and `Ok(false)` when the source did
     /// not exist (rclone exited non-zero). Used for remote backup replicas.
     fn copy_to(&self, src: &str, dst: &str) -> anyhow::Result<bool>;
+
+    /// Lists the remotes configured in rclone as `(name, provider)` pairs, via
+    /// `listremotes --long`. The names carry no trailing colon.
+    fn list_remotes(&self) -> anyhow::Result<Vec<(String, String)>>;
+
+    /// Reads the features the backend of `remote_name` reports as supported,
+    /// via `backend features`. Only the names of features set to `true` are
+    /// returned.
+    fn features(&self, remote_name: &str) -> anyhow::Result<BTreeSet<String>>;
 
     /// Lists entries under `remote_path` via `lsf`, one entry per returned
     /// line. Returns an empty vector when the path does not exist. The caller
@@ -197,6 +206,43 @@ impl RcloneRunner for ProcessRcloneRunner {
         Ok(output.status.success())
     }
 
+    fn list_remotes(&self) -> anyhow::Result<Vec<(String, String)>> {
+        let output = std::process::Command::new(&self.path)
+            .args(["listremotes", "--long"])
+            .output()
+            .context("failed to execute rclone listremotes")?;
+
+        if !output.status.success() {
+            anyhow::bail!(
+                "rclone listremotes failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+        }
+
+        Ok(parse_remotes(&String::from_utf8_lossy(&output.stdout)))
+    }
+
+    fn features(&self, remote_name: &str) -> anyhow::Result<BTreeSet<String>> {
+        let target = format!("{}:", remote_name);
+
+        crate::log_trace!("{} backend features {}", self.path, target);
+
+        let output = std::process::Command::new(&self.path)
+            .args(["backend", "features", &target])
+            .output()
+            .context("failed to execute rclone backend features")?;
+
+        if !output.status.success() {
+            anyhow::bail!(
+                "rclone backend features failed for '{}': {}",
+                remote_name,
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+        }
+
+        parse_features(&output.stdout)
+    }
+
     fn list(&self, remote_path: &str) -> anyhow::Result<Vec<String>> {
         let output = std::process::Command::new(&self.path)
             .args(["lsf", remote_path])
@@ -226,6 +272,72 @@ impl RcloneRunner for ProcessRcloneRunner {
         }
 
         Ok(())
+    }
+}
+
+/// Parses `rclone listremotes --long` output (`name:  type` per line).
+fn parse_remotes(output: &str) -> Vec<(String, String)> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            let name = parts.next()?.trim_end_matches(':');
+            let provider = parts.next()?;
+
+            Some((name.to_string(), provider.to_string()))
+        })
+        .collect()
+}
+
+/// Parses `rclone backend features` JSON into the names of the features set
+/// to `true`.
+fn parse_features(json: &[u8]) -> anyhow::Result<BTreeSet<String>> {
+    let value: serde_json::Value =
+        serde_json::from_slice(json).context("failed to parse rclone features output")?;
+
+    let features = value
+        .get("Features")
+        .and_then(|features| features.as_object())
+        .context("rclone features output has no Features object")?;
+
+    Ok(features
+        .iter()
+        .filter(|(_, enabled)| enabled.as_bool() == Some(true))
+        .map(|(name, _)| name.clone())
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_features, parse_remotes};
+
+    #[test]
+    fn parses_remotes_with_providers() {
+        let parsed = parse_remotes("drive: drive \nbackup:   s3\n");
+
+        assert_eq!(
+            parsed,
+            vec![
+                ("drive".to_string(), "drive".to_string()),
+                ("backup".to_string(), "s3".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_only_enabled_features() {
+        let json = br#"{"Name":"drive","Features":{"Copy":true,"Move":false,"UserMetadata":true}}"#;
+        let features = parse_features(json).unwrap();
+
+        assert!(features.contains("Copy"));
+        assert!(features.contains("UserMetadata"));
+        assert!(!features.contains("Move"));
+    }
+
+    #[test]
+    fn rejects_output_without_features() {
+        assert!(parse_features(br#"{"Name":"drive"}"#).is_err());
+        assert!(parse_features(b"not json").is_err());
     }
 }
 

@@ -1,9 +1,10 @@
 use crate::{
     cli::{
-        commands::{path::utils::path, sync::utils},
+        commands::{path::utils::path, remote::utils::remote, sync::utils},
         context::CommandContext,
     },
     config::prelude::HookExecType,
+    hooks::prelude::HookDependencies,
     log_info, log_warn,
 };
 
@@ -85,6 +86,14 @@ pub fn sync_single(
         .find(|r| r.id == path_config.remote_id)
         .ok_or_else(|| anyhow::anyhow!("remote does not exists"))?
         .clone();
+
+    let remote_config = remote::Utils::ensure_features(
+        std::sync::Arc::clone(&context.registry),
+        HookDependencies::production(&context.global.rclone)
+            .rclone
+            .as_ref(),
+        remote_config,
+    );
 
     let hooks = &path_config.hooks;
 

@@ -1,7 +1,8 @@
 use crate::{
     cli::{commands::remote::utils::remote, context::CommandContext},
     config::prelude::*,
-    log_debug, log_success,
+    hooks::prelude::HookDependencies,
+    log_success, log_warn,
 };
 use anyhow::Context;
 use uuid::Uuid;
@@ -21,38 +22,84 @@ impl<'a> Default for LocalArgs<'a> {
     }
 }
 
+struct RemoteOption {
+    name: String,
+    provider: String,
+}
+
+impl std::fmt::Display for RemoteOption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.name, self.provider)
+    }
+}
+
 pub fn remote_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
+    let rclone = HookDependencies::production(&context.global.rclone).rclone;
+
+    let registered: Vec<String> = context
+        .with_registry()?
+        .remotes
+        .iter()
+        .map(|r| r.remote_name.clone())
+        .collect();
+
     let remote_name = match context.local.name {
-        Some(value) => value,
-        None => &remote::Prompt::name()
-            .with_help_message("must match a name from `rclone listremotes`, without the colon")
-            .prompt()
-            .context("failed to create prompt")?
-            .clone(),
+        Some(value) => value.clone(),
+        None => {
+            let options: Vec<RemoteOption> = rclone
+                .list_remotes()
+                .context("failed to list rclone remotes")?
+                .into_iter()
+                .filter(|(name, _)| !registered.contains(name))
+                .map(|(name, provider)| RemoteOption { name, provider })
+                .collect();
+
+            if options.is_empty() {
+                log_warn!("no rclone remotes left to add. configure one with `rclone config`");
+                return Ok(());
+            }
+
+            inquire::Select::new("Remote", options)
+                .with_vim_mode(true)
+                .with_page_size(10)
+                .prompt()
+                .context("failed to select remote")?
+                .name
+        }
     };
 
-    let provider = match context.local.provider {
-        Some(value) => value,
-        None => &remote::Prompt::provider()
-            .prompt()
-            .context("failed to create prompt")?
-            .clone(),
+    if registered.contains(&remote_name) {
+        anyhow::bail!("remote '{}' is already registered", remote_name);
+    }
+
+    let (detected_provider, supported_features) =
+        remote::Utils::detect(rclone.as_ref(), &remote_name)?;
+
+    let provider = context.local.provider.clone().unwrap_or(detected_provider);
+
+    let remote = Remote {
+        id: Uuid::new_v4().to_string(),
+        remote_name,
+        provider,
+        supported_features,
     };
 
-    log_debug!("[ INFO ] adding remote '{remote_name}' ({provider}) to registry");
+    let stores_metadata = remote.supports_metadata();
+    let summary = format!("{} ({})", remote.remote_name, remote.provider);
 
     context
         .with_registry()?
-        .tx(|rgx| {
-            rgx.remotes.push(Remote {
-                id: Uuid::new_v4().to_string(),
-                remote_name: remote_name.clone(),
-                provider: provider.clone(),
-            })
-        })
+        .tx(|rgx| rgx.remotes.push(remote))
         .context("error inside transaction")?;
 
-    log_success!("remote added succesfully");
+    log_success!(
+        "added remote {} (metadata: {})",
+        summary,
+        match stores_metadata {
+            true => "supported",
+            false => "not supported",
+        }
+    );
 
     Ok(())
 }

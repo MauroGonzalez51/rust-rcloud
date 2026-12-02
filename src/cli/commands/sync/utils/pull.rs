@@ -64,10 +64,11 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
 
     // The hash push stored on the remote object lets us skip the download
     // entirely when it already matches the local one.
-    if let Some(remote_hash) = dependencies
-        .rclone
-        .metadata(&remote_path)?
-        .and_then(|meta| meta.get(utils::HASH_METADATA_KEY).cloned())
+    if options.paths.remote.supports_metadata()
+        && let Some(remote_hash) = dependencies
+            .rclone
+            .metadata(&remote_path)?
+            .and_then(|meta| meta.get(utils::HASH_METADATA_KEY).cloned())
         && utils::force(
             &HookExecType::Pull,
             options.force,

@@ -10,6 +10,7 @@ fn mock_remote() -> Remote {
         id: String::new(),
         remote_name: String::from("drive"),
         provider: String::from("drive"),
+        supported_features: Default::default(),
     }
 }
 

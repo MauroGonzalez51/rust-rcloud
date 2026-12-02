@@ -29,6 +29,7 @@ fn mock_remote() -> Remote {
         id: String::new(),
         remote_name: String::from("drive"),
         provider: String::from("drive"),
+        supported_features: Default::default(),
     }
 }
 
@@ -399,6 +400,15 @@ fn unused_dependencies() -> HookDependencies {
             &self,
             _: &str,
         ) -> anyhow::Result<Option<std::collections::BTreeMap<String, String>>> {
+            panic!("transform must not run rclone");
+        }
+        fn list_remotes(&self) -> anyhow::Result<Vec<(String, String)>> {
+            panic!("transform must not run rclone");
+        }
+        fn features(
+            &self,
+            _: &str,
+        ) -> anyhow::Result<std::collections::BTreeSet<String>> {
             panic!("transform must not run rclone");
         }
         fn copy_to(&self, _: &str, _: &str) -> anyhow::Result<bool> {

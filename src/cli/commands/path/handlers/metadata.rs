@@ -1,6 +1,6 @@
 use crate::{
     cli::{
-        commands::{path::utils::path, sync::utils},
+        commands::{path::utils::path, remote::utils::remote, sync::utils},
         context::CommandContext,
     },
     hooks::prelude::HookDependencies,
@@ -32,12 +32,9 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let path_id = match context.local.path_id {
         Some(value) => value.clone(),
-        None => path::Prompt::path_config(
-            "Path",
-            std::sync::Arc::clone(&context.registry),
-        )
-        .context("failed to select path config")?
-        .clone(),
+        None => path::Prompt::path_config("Path", std::sync::Arc::clone(&context.registry))
+            .context("failed to select path config")?
+            .clone(),
     };
 
     let (path_config, remote) = {
@@ -63,6 +60,23 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     let (remote_path, _) = utils::remote_location(&remote, &path_config, &path_config.hooks.pull);
 
     let rclone = HookDependencies::production(&context.global.rclone).rclone;
+
+    let remote = remote::Utils::ensure_features(
+        std::sync::Arc::clone(&context.registry),
+        rclone.as_ref(),
+        remote,
+    );
+
+    if !remote.supports_metadata() {
+        println!(
+            "{}",
+            Style::new().dim().apply_to(format!(
+                "remote '{}' does not store metadata",
+                remote.remote_name
+            ))
+        );
+        return Ok(());
+    }
 
     let Some(metadata) = rclone.metadata(&remote_path)? else {
         log_warn!("no metadata found for {}", remote_path);

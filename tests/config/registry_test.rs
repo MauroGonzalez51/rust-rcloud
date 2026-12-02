@@ -53,6 +53,7 @@ fn tx_persists_changes_and_reloads() -> anyhow::Result<()> {
             id: "id-1".into(),
             remote_name: "drive".into(),
             provider: "drive".into(),
+            supported_features: Default::default(),
         });
     })?;
 
@@ -80,6 +81,7 @@ fn tx_rolls_back_in_memory_when_save_fails() -> anyhow::Result<()> {
             id: "ghost".into(),
             remote_name: "x".into(),
             provider: "x".into(),
+            supported_features: Default::default(),
         });
     })?;
 

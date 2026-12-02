@@ -76,12 +76,25 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
 
     utils::check_hooks(options.hooks, &HookExecType::Push);
 
+    let stores_metadata = options.paths.remote.supports_metadata();
+
     let prompted_metadata;
     let extra_metadata: &[(String, String)] = match options.metadata {
+        Some(entries) if !entries.is_empty() && !stores_metadata => anyhow::bail!(
+            "remote '{}' does not store metadata, cannot use --metadata",
+            options.paths.remote.remote_name
+        ),
         Some(entries) => entries,
-        None => {
+        None if stores_metadata => {
             prompted_metadata = utils::prompt_extra_metadata()?;
             &prompted_metadata
+        }
+        None => {
+            log_info!(
+                "remote '{}' does not store metadata. pull will not be able to skip downloads",
+                options.paths.remote.remote_name
+            );
+            &[]
         }
     };
 
@@ -157,10 +170,12 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
         )
     };
 
-    let metadata: Vec<(&str, &str)> =
-        std::iter::once((utils::HASH_METADATA_KEY, processed_hash.as_str()))
+    let metadata: Vec<(&str, &str)> = match stores_metadata {
+        true => std::iter::once((utils::HASH_METADATA_KEY, processed_hash.as_str()))
             .chain(extra_metadata.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-            .collect();
+            .collect(),
+        false => Vec::new(),
+    };
 
     let status = dependencies.rclone.transfer(
         final_path

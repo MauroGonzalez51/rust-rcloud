@@ -18,6 +18,8 @@ pub struct MockRcloneRunner {
     pub copy_to_result: bool,
     /// Value returned by `metadata`.
     pub metadata_result: Option<std::collections::BTreeMap<String, String>>,
+    /// Features returned by `features`.
+    pub features_result: std::collections::BTreeSet<String>,
 }
 
 impl MockRcloneRunner {
@@ -27,6 +29,7 @@ impl MockRcloneRunner {
             list_result: Vec::new(),
             copy_to_result: true,
             metadata_result: None,
+            features_result: Default::default(),
         }
     }
 
@@ -76,6 +79,16 @@ impl RcloneRunner for MockRcloneRunner {
     ) -> anyhow::Result<Option<std::collections::BTreeMap<String, String>>> {
         self.record(&["metadata", remote_path]);
         Ok(self.metadata_result.clone())
+    }
+
+    fn list_remotes(&self) -> anyhow::Result<Vec<(String, String)>> {
+        self.record(&["list_remotes"]);
+        Ok(Vec::new())
+    }
+
+    fn features(&self, remote_name: &str) -> anyhow::Result<std::collections::BTreeSet<String>> {
+        self.record(&["features", remote_name]);
+        Ok(self.features_result.clone())
     }
 
     fn copy_to(&self, src: &str, dst: &str) -> anyhow::Result<bool> {

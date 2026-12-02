@@ -1,6 +1,8 @@
 use crate::{
     cli::{commands::remote::utils::remote, context::CommandContext},
-    log_debug, log_info, log_success, log_warn,
+    config::prelude::Remote,
+    hooks::prelude::HookDependencies,
+    log_debug, log_success, log_warn,
 };
 use anyhow::Context;
 
@@ -51,36 +53,44 @@ pub fn remote_update(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     log_debug!("using remote_info: {:?}", remote_info);
 
-    let name = match context.local.name {
-        Some(value) => value,
-        None => &remote::Prompt::name()
-            .with_default(&remote_info.remote_name)
-            .prompt()
-            .context("failed to execute prompt")?
-            .clone(),
-    };
+    let rclone = HookDependencies::production(&context.global.rclone).rclone;
 
-    let provider = match context.local.provider {
-        Some(value) => value,
-        None => &remote::Prompt::provider()
-            .with_default(&remote_info.provider)
-            .prompt()
-            .context("failed to create thext prompt")?
-            .clone(),
-    };
+    let name = context
+        .local
+        .name
+        .clone()
+        .unwrap_or_else(|| remote_info.remote_name.clone());
+
+    let (detected_provider, supported_features) = remote::Utils::detect(rclone.as_ref(), &name)?;
+
+    let provider = context.local.provider.clone().unwrap_or(detected_provider);
+
+    let stores_metadata = Remote {
+        supported_features: supported_features.clone(),
+        ..remote_info.clone()
+    }
+    .supports_metadata();
 
     context
         .with_registry()?
         .tx(|rgx| {
             if let Some(remote) = rgx.remotes.iter_mut().find(|r| r.id == *remote_info.id) {
-                log_info!("found remote to update");
                 remote.remote_name = name.clone();
                 remote.provider = provider.clone();
+                remote.supported_features = supported_features.clone();
             }
         })
         .context("failed to execute transaction")?;
 
-    log_success!("remote updated succesfully");
+    log_success!(
+        "updated remote {} ({}) (metadata: {})",
+        name,
+        provider,
+        match stores_metadata {
+            true => "supported",
+            false => "not supported",
+        }
+    );
 
     Ok(())
 }
