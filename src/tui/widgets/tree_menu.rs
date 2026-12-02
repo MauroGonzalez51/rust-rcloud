@@ -4,9 +4,13 @@ use crate::{
 };
 
 use ratatui::{
-    prelude::{Color, Modifier, Style, layout},
+    prelude::{Modifier, Style, layout},
     widgets::{Block, BorderType, Borders, List, ListItem, Widget},
 };
+
+/// Narrower than this, the level above is dropped and only the current level
+/// is shown.
+const TWO_PANE_MIN_WIDTH: u16 = 70;
 
 #[derive(Clone)]
 pub struct TreeMenu<T: Clone + PartialEq + std::fmt::Display> {
@@ -24,9 +28,11 @@ impl<T: Clone + PartialEq + std::fmt::Display> TreeMenu<T> {
         Self { tree, selected: 0 }
     }
 
-    fn layout(&self, area: &layout::Rect, parent: &Option<TreeNodeRef<T>>) -> LayoutRects {
-        match parent {
-            Some(_) => {
+    /// Two panes (the level above beside the current one) when there is room,
+    /// otherwise just the current level.
+    fn layout(&self, area: &layout::Rect, has_parent: bool) -> LayoutRects {
+        match has_parent && area.width >= TWO_PANE_MIN_WIDTH {
+            true => {
                 let rects = layout::Layout::default()
                     .direction(layout::Direction::Horizontal)
                     .constraints([
@@ -40,17 +46,10 @@ impl<T: Clone + PartialEq + std::fmt::Display> TreeMenu<T> {
                     current: rects[1],
                 }
             }
-            None => {
-                let rects = layout::Layout::default()
-                    .direction(layout::Direction::Horizontal)
-                    .constraints([layout::Constraint::Percentage(100)])
-                    .split(*area);
-
-                LayoutRects {
-                    previous: None,
-                    current: rects[0],
-                }
-            }
+            false => LayoutRects {
+                previous: None,
+                current: *area,
+            },
         }
     }
 
@@ -118,7 +117,9 @@ impl<T: Clone + PartialEq + std::fmt::Display> ratatui::widgets::StatefulWidget 
             return;
         };
 
-        let current_idx_in_parent = current.borrow().parent().as_ref().and_then(|parent| {
+        let parent = current.borrow().parent();
+
+        let current_idx_in_parent = parent.as_ref().and_then(|parent| {
             parent
                 .borrow()
                 .children()
@@ -126,9 +127,13 @@ impl<T: Clone + PartialEq + std::fmt::Display> ratatui::widgets::StatefulWidget 
                 .position(|child| std::rc::Rc::ptr_eq(child, &current))
         });
 
-        let previous_items: Vec<ListItem> = current
-            .borrow()
-            .parent()
+        // The active selection is reverse video alone. The current group in
+        // the level above is only bold, so it never reads as a second selection.
+        let selected_style = Style::default().add_modifier(Modifier::REVERSED);
+        let breadcrumb_style = Style::default().add_modifier(Modifier::BOLD);
+        let border_style = Style::default().add_modifier(Modifier::DIM);
+
+        let previous_items: Vec<ListItem> = parent
             .as_ref()
             .map(|parent| {
                 parent
@@ -137,17 +142,12 @@ impl<T: Clone + PartialEq + std::fmt::Display> ratatui::widgets::StatefulWidget 
                     .iter()
                     .enumerate()
                     .map(|(idx, child)| {
-                        let value = format!("{}", child.borrow().value);
+                        let item = ListItem::new(format!("{}", child.borrow().value));
 
-                        if Some(idx) == current_idx_in_parent {
-                            return ListItem::new(value).style(
-                                Style::default()
-                                    .fg(Color::Cyan)
-                                    .add_modifier(Modifier::BOLD | Modifier::REVERSED),
-                            );
+                        match Some(idx) == current_idx_in_parent {
+                            true => item.style(breadcrumb_style),
+                            false => item,
                         }
-
-                        ListItem::new(value).style(Style::default())
                     })
                     .collect()
             })
@@ -159,47 +159,46 @@ impl<T: Clone + PartialEq + std::fmt::Display> ratatui::widgets::StatefulWidget 
             .iter()
             .enumerate()
             .map(|(idx, child)| {
-                let value = format!("{}", child.borrow().value);
+                let item = ListItem::new(format!("{}", child.borrow().value));
 
-                if idx == self.selected {
-                    return ListItem::new(value).style(
-                        Style::default()
-                            .fg(Color::Cyan)
-                            .add_modifier(Modifier::BOLD | Modifier::REVERSED),
-                    );
+                match idx == self.selected {
+                    true => item.style(selected_style),
+                    false => item,
                 }
-
-                ListItem::new(value).style(Style::default())
             })
             .collect();
 
-        let border_style = Style::default().fg(Color::DarkGray);
-        let text_style = Style::default().fg(Color::White);
+        let layout = self.layout(&area, parent.is_some());
 
-        let layout = self.layout(&area, &current.borrow().parent());
+        let current_title = match (&parent, layout.previous) {
+            (Some(parent), None) => {
+                format!(" {} > {} ", parent.borrow().value, current.borrow().value)
+            }
+            _ => format!(" {} ", current.borrow().value),
+        };
 
-        let current_items_widget = List::new(current_items)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .style(border_style)
-                    .border_type(BorderType::Rounded),
-            )
-            .style(text_style);
+        let pane = |title: String| {
+            Block::default()
+                .borders(Borders::ALL)
+                .border_type(BorderType::Rounded)
+                .border_style(border_style)
+                .title(title)
+        };
 
-        let previous_items_widget = List::new(previous_items)
-            .block(
-                Block::default()
-                    .borders(Borders::ALL)
-                    .style(border_style)
-                    .border_type(BorderType::Rounded),
-            )
-            .style(text_style);
+        if let (Some(previous_rect), Some(parent)) = (layout.previous, &parent) {
+            let title = format!(" {} ", parent.borrow().value);
 
-        if let Some(previous_rect) = layout.previous {
-            Widget::render(previous_items_widget, previous_rect, buf);
+            Widget::render(
+                List::new(previous_items).block(pane(title)),
+                previous_rect,
+                buf,
+            );
         }
 
-        Widget::render(current_items_widget, layout.current, buf);
+        Widget::render(
+            List::new(current_items).block(pane(current_title)),
+            layout.current,
+            buf,
+        );
     }
 }

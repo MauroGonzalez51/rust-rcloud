@@ -3,38 +3,15 @@ use crate::tui::utils::prelude::{TreeBuilder, TreeNodeRef};
 #[derive(Clone, Debug, PartialEq)]
 pub enum RootMenu {
     Root(RootMenuVariant),
+    Sync(SyncMenuVariant),
     Path(PathMenuVariant),
     Remote(RemoteMenuVariant),
-    Sync(SyncMenuVariant),
-    Options(RootMenuOptions),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum RootMenuOptions {
-    Exit,
+    Registry(RegistryMenuVariant),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum RootMenuVariant {
     Placeholder,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum PathMenuVariant {
-    Placeholder,
-    List,
-    Add,
-    Remove,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum RemoteMenuVariant {
-    Placeholder,
-    List,
-    Ls,
-    Add,
-    Remove,
-    Update,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,15 +21,48 @@ pub enum SyncMenuVariant {
     All,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum PathMenuVariant {
+    Placeholder,
+    List,
+    Add,
+    Remove,
+    Metadata,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum RemoteMenuVariant {
+    Placeholder,
+    List,
+    Ls,
+    Add,
+    Update,
+    Remove,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum RegistryMenuVariant {
+    Placeholder,
+    Edit,
+}
+
+/// The menu, most used group first. Every entry is unique, which is what lets
+/// the current node be found by value.
 impl From<RootMenu> for TreeNodeRef<RootMenu> {
     fn from(_val: RootMenu) -> Self {
         TreeBuilder::new(RootMenu::Root(RootMenuVariant::Placeholder))
+            .child(
+                TreeBuilder::new(RootMenu::Sync(SyncMenuVariant::Placeholder)).with_children(vec![
+                    TreeBuilder::new(RootMenu::Sync(SyncMenuVariant::Single)),
+                    TreeBuilder::new(RootMenu::Sync(SyncMenuVariant::All)),
+                ]),
+            )
             .child(
                 TreeBuilder::new(RootMenu::Path(PathMenuVariant::Placeholder)).with_children(vec![
                     TreeBuilder::new(RootMenu::Path(PathMenuVariant::List)),
                     TreeBuilder::new(RootMenu::Path(PathMenuVariant::Add)),
                     TreeBuilder::new(RootMenu::Path(PathMenuVariant::Remove)),
-                    TreeBuilder::new(RootMenu::Options(RootMenuOptions::Exit)),
+                    TreeBuilder::new(RootMenu::Path(PathMenuVariant::Metadata)),
                 ]),
             )
             .child(
@@ -61,52 +71,53 @@ impl From<RootMenu> for TreeNodeRef<RootMenu> {
                         TreeBuilder::new(RootMenu::Remote(RemoteMenuVariant::List)),
                         TreeBuilder::new(RootMenu::Remote(RemoteMenuVariant::Ls)),
                         TreeBuilder::new(RootMenu::Remote(RemoteMenuVariant::Add)),
-                        TreeBuilder::new(RootMenu::Remote(RemoteMenuVariant::Remove)),
                         TreeBuilder::new(RootMenu::Remote(RemoteMenuVariant::Update)),
-                        TreeBuilder::new(RootMenu::Options(RootMenuOptions::Exit)),
+                        TreeBuilder::new(RootMenu::Remote(RemoteMenuVariant::Remove)),
                     ],
                 ),
             )
             .child(
-                TreeBuilder::new(RootMenu::Sync(SyncMenuVariant::Placeholder)).with_children(vec![
-                    TreeBuilder::new(RootMenu::Sync(SyncMenuVariant::Single)),
-                    TreeBuilder::new(RootMenu::Sync(SyncMenuVariant::All)),
-                    TreeBuilder::new(RootMenu::Options(RootMenuOptions::Exit)),
-                ]),
+                TreeBuilder::new(RootMenu::Registry(RegistryMenuVariant::Placeholder))
+                    .with_children(vec![TreeBuilder::new(RootMenu::Registry(
+                        RegistryMenuVariant::Edit,
+                    ))]),
             )
-            .child(TreeBuilder::new(RootMenu::Options(RootMenuOptions::Exit)))
             .build()
     }
 }
 
+/// Short labels: the group is already shown next to them, so an entry only
+/// names the action.
 impl std::fmt::Display for RootMenu {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            RootMenu::Root(variant) => match variant {
-                RootMenuVariant::Placeholder => write!(f, "Main Menu"),
+        let label = match self {
+            RootMenu::Root(RootMenuVariant::Placeholder) => "Main",
+            RootMenu::Sync(variant) => match variant {
+                SyncMenuVariant::Placeholder => "Sync",
+                SyncMenuVariant::Single => "One path",
+                SyncMenuVariant::All => "All paths",
             },
             RootMenu::Path(variant) => match variant {
-                PathMenuVariant::Placeholder => write!(f, "Path Menu"),
-                PathMenuVariant::List => write!(f, "List Paths"),
-                PathMenuVariant::Add => write!(f, "Add Path"),
-                PathMenuVariant::Remove => write!(f, "Remove Path"),
+                PathMenuVariant::Placeholder => "Path",
+                PathMenuVariant::List => "List",
+                PathMenuVariant::Add => "Add",
+                PathMenuVariant::Remove => "Remove",
+                PathMenuVariant::Metadata => "Metadata",
             },
             RootMenu::Remote(variant) => match variant {
-                RemoteMenuVariant::Placeholder => write!(f, "Remote Menu"),
-                RemoteMenuVariant::List => write!(f, "List Remote"),
-                RemoteMenuVariant::Ls => write!(f, "List files in a given Path (Remote)"),
-                RemoteMenuVariant::Add => write!(f, "Add Remote"),
-                RemoteMenuVariant::Update => write!(f, "Update Remote Information"),
-                RemoteMenuVariant::Remove => write!(f, "Remove a Configured Remote"),
+                RemoteMenuVariant::Placeholder => "Remote",
+                RemoteMenuVariant::List => "List",
+                RemoteMenuVariant::Ls => "Browse files",
+                RemoteMenuVariant::Add => "Add",
+                RemoteMenuVariant::Update => "Refresh",
+                RemoteMenuVariant::Remove => "Remove",
             },
-            RootMenu::Sync(variant) => match variant {
-                SyncMenuVariant::Placeholder => write!(f, "Sync Menu"),
-                SyncMenuVariant::Single => write!(f, "Sync Path"),
-                SyncMenuVariant::All => write!(f, "Sync ALL paths that matches tags"),
+            RootMenu::Registry(variant) => match variant {
+                RegistryMenuVariant::Placeholder => "Registry",
+                RegistryMenuVariant::Edit => "Edit",
             },
-            RootMenu::Options(variant) => match variant {
-                RootMenuOptions::Exit => write!(f, "Exit"),
-            },
-        }
+        };
+
+        write!(f, "{}", label)
     }
 }

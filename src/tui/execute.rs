@@ -2,24 +2,21 @@ use crate::{
     cli::context::CommandContext,
     command_context,
     tui::commands::{
-        PathMenuVariant, RemoteMenuVariant, RootMenu, RootMenuOptions, SyncMenuVariant,
+        PathMenuVariant, RegistryMenuVariant, RemoteMenuVariant, RootMenu, SyncMenuVariant,
     },
     use_handlers,
 };
-use crossterm::{execute, terminal};
-
-pub enum ExecutePostOperation {
-    None,
-}
 
 use_handlers! {
     simple: {
         (path, list),
         (remote, list),
+        (registry, edit),
     },
     with_args: {
         (path, add),
         (path, remove),
+        (path, metadata),
         (remote, ls),
         (remote, add),
         (remote, remove),
@@ -29,19 +26,9 @@ use_handlers! {
     }
 }
 
-pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<ExecutePostOperation> {
+/// Runs the command behind a leaf menu entry on the normal screen.
+pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()> {
     match action {
-        RootMenu::Options(variant) => match variant {
-            RootMenuOptions::Exit => {
-                execute!(
-                    std::io::stdout(),
-                    terminal::Clear(terminal::ClearType::All),
-                    crossterm::cursor::MoveTo(0, 0)
-                )?;
-
-                std::process::exit(0)
-            }
-        },
         RootMenu::Path(variant) => match variant {
             PathMenuVariant::List => {
                 path_list(command_context!(
@@ -64,6 +51,14 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<Exe
                     context.global,
                     context.registry,
                     PathRemoveArgs::default()
+                ))?;
+            }
+            PathMenuVariant::Metadata => {
+                path_metadata(command_context!(
+                    context.config,
+                    context.global,
+                    context.registry,
+                    PathMetadataArgs::default()
                 ))?;
             }
             _ => unreachable!(),
@@ -129,8 +124,18 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<Exe
             }
             _ => unreachable!(),
         },
-        _ => unreachable!(),
+        RootMenu::Registry(variant) => match variant {
+            RegistryMenuVariant::Edit => {
+                registry_edit(command_context!(
+                    context.config,
+                    context.global,
+                    context.registry
+                ))?;
+            }
+            _ => unreachable!(),
+        },
+        RootMenu::Root(_) => unreachable!(),
     }
 
-    Ok(ExecutePostOperation::None)
+    Ok(())
 }
