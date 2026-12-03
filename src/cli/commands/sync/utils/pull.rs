@@ -62,8 +62,12 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
     let dependencies = crate::hooks::prelude::HookDependencies::production(options.paths.rclone);
 
     // The hash push stored on the remote object lets us skip the download
-    // entirely when it already matches the local one.
+    // entirely when it already matches the local one. A per-file payload cannot
+    // use it: push only refreshes the metadata of the files it uploads, so the
+    // entry read here may carry the hash of an older push. The hash check after
+    // the hooks still skips an unchanged pull.
     if options.paths.remote.supports_metadata()
+        && !utils::files_layout(options.hooks)
         && let Some(remote_hash) = dependencies
             .rclone
             .metadata(&remote_path)?

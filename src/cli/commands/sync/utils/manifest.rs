@@ -39,9 +39,9 @@ pub fn load(path_id: &str) -> Option<Files> {
 }
 
 /// Files in `old` that `new` no longer has, in sorted order.
-pub fn removed<'a>(old: &'a Files, new: &Files) -> Vec<&'a str> {
+pub fn removed<'a>(old: &'a Files, new: &std::collections::BTreeSet<String>) -> Vec<&'a str> {
     old.keys()
-        .filter(|file| !new.contains_key(*file))
+        .filter(|file| !new.contains(*file))
         .map(String::as_str)
         .collect()
 }
@@ -57,7 +57,7 @@ mod tests {
         };
 
         let old = files(&["a", "b", "c"]);
-        let new = files(&["b", "d"]);
+        let new = ["b", "d"].iter().map(|n| n.to_string()).collect();
 
         assert_eq!(removed(&old, &new), ["a", "c"]);
     }

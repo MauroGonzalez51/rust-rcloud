@@ -159,3 +159,15 @@ fn compress_respects_exclusions() -> anyhow::Result<()> {
     assert!(!extracted.join("drop.log").exists());
     Ok(())
 }
+
+#[test]
+fn files_layout_pull_rejects_a_directory_without_zst_entries() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("world.zip"), b"an archive, not our layout")?;
+
+    let result =
+        files_hook(HookExecType::Pull, None).decompress_files(dir.path(), &AppConfig::default());
+
+    assert!(result.is_err());
+    Ok(())
+}

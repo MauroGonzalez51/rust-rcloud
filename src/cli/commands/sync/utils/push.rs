@@ -204,8 +204,9 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
     }
 
     // `rclone copy` never deletes. A directory payload (pushed as-is or as
-    // per-file objects) is a mirror, so files removed since the last push go
-    // too. Only files the previous manifest knew are touched, never foreign ones.
+    // per-file objects) is a mirror, so files that are no longer part of the
+    // upload go too: deleted locally, or newly excluded by a hook. Only files
+    // the previous manifest knew are touched, never foreign ones.
     if let Some(previous) = &previous_files
         && final_path.is_dir()
     {
@@ -214,7 +215,22 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
             false => "",
         };
 
-        for file in utils::manifest::removed(previous, &scan.files) {
+        let uploaded: std::collections::BTreeSet<String> = walkdir::WalkDir::new(&final_path)
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_file())
+            .filter_map(|e| {
+                let relative = e.path().strip_prefix(&final_path).ok()?.to_str()?;
+                Some(
+                    relative
+                        .strip_suffix(suffix)
+                        .unwrap_or(relative)
+                        .to_string(),
+                )
+            })
+            .collect();
+
+        for file in utils::manifest::removed(previous, &uploaded) {
             log_info!("removing from remote: {}{}", file, suffix);
             dependencies
                 .rclone

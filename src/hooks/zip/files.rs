@@ -75,9 +75,12 @@ impl ZipHook {
     }
 
     /// Restores a directory produced by [`compress_files`](Self::compress_files).
-    /// Entries without the `.zst` suffix are not ours and are skipped.
+    /// Entries without the `.zst` suffix are not ours and are skipped, but a
+    /// directory holding entries and no `.zst` at all is not this layout, so it
+    /// fails instead of restoring an empty result.
     pub(super) fn decompress_files(&self, path: &Path, cfg: &AppConfig) -> anyhow::Result<PathBuf> {
         let output_dir = Self::scratch_dir(EXTRACT_PREFIX, cfg)?;
+        let (mut restored, mut skipped) = (0usize, 0usize);
 
         for entry in walkdir::WalkDir::new(path)
             .into_iter()
@@ -91,6 +94,7 @@ impl ZipHook {
 
             let Some(name) = relative.to_str().and_then(|r| r.strip_suffix(FILE_SUFFIX)) else {
                 log_info!("skipping non-{} entry: {}", FILE_SUFFIX, relative.display());
+                skipped += 1;
                 continue;
             };
 
@@ -107,6 +111,17 @@ impl ZipHook {
 
             zstd::stream::copy_decode(source, &mut output)
                 .with_context(|| format!("failed to decompress: {:?}", entry.path()))?;
+
+            restored += 1;
+        }
+
+        if restored == 0 && skipped > 0 {
+            let _ = fs::remove_dir_all(&output_dir);
+            anyhow::bail!(
+                "no {} files found, the remote does not hold the Files layout. \
+                 was the path pushed with layout Archive?",
+                FILE_SUFFIX
+            );
         }
 
         Ok(output_dir)

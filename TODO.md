@@ -1,48 +1,27 @@
 # Notes
 
-- Sync Preview
+- Zip `layout: Pool`
 
-```bash
-rclone sync <remote_name>:remote/path local/path \
-    --progress --checksum --delete-during --transfers=8 \
-    --checkers 16 --dry-run --log-level INFO \
-    --log-file=rclone-sync.log
-```
+    A third `ZipLayout` value (next to `Archive` and `Files`): group the files
+    into N deterministic archives ("pools") and upload only the pools whose
+    content changed.
 
-- Execute sync
+    Why: `Files` uploads only changed files but leaves one Drive object per
+    file (a 691-file world took far longer on the first push than a single
+    zip, ~5 files/s). `Archive` is one object but re-uploads everything.
+    `Pool` sits between: a changed 3 MiB `.mca` re-uploads its pool
+    (~size / N) instead of the whole world, with far fewer API calls.
 
-```bash
-rclone sync <remote_name>:remote/path local/path \
-    --progress --checksum --delete-during --transfers=8 \
-    --log-level INFO --log-file=rclone.sync.log
-```
+    Measured on a real world (Survival_I, 691 files, 1004 MiB): `Archive` and
+    `Files` both end at ~673 MiB at level 9, so pooling is not about space.
 
-- Execute pull
-
-```bash
-rclone copy <remote_name>:remote/path local/path \
-    --progress --checksum --transfers=4 --checkers=8 \
-    --update --log-level INFO --log-file=rclone.copy.log
-```
-
-- Create some form of 'hash' to verify wheter we should push or not the
-data to the remote.
-
-> This can be done by creating a hash field in the path_config and updating it
-every time a push occurs.
-
-- Sync preview
-    Can be done with the remote explorer command but
-    showing the diffs
-
-- remote browser/explorer:
-
-    ```bash
-    rclone remote ls <remote_name>:<path> # rclone lsf
-    ```
-
-    ```bash
-    rclone remote tree <remote_name>:<path> # rclone tree
-    ```
-
-    To explore remote files, but integrated in the CLI.
+    Open points:
+    - Stable file -> pool assignment, so one change dirties one pool (e.g.
+      hash of the relative path modulo N). Assigning by size would shift files
+      between pools on every new file.
+    - Deterministic archive per pool (fixed order and mtimes) so `rclone
+      --checksum` can skip untouched pools.
+    - Pool hash from the member hashes already stored in the per-path manifest
+      (`sync/utils/manifest.rs`).
+    - How to choose N, or a target pool size.
+    - Pull always downloads every pool; deletions repack their pool.
