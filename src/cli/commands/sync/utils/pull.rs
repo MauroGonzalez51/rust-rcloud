@@ -119,6 +119,12 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
         downloaded_file.exists()
     );
 
+    // The marker is rcloud's own bookkeeping, not payload: the hooks (a
+    // decryption, say) must never see it. Absent on older pushes, hence ignored.
+    if utils::files_layout(options.hooks) {
+        let _ = std::fs::remove_file(downloaded_file.join(utils::marker::MARKER_FILE));
+    }
+
     utils::check_hooks(options.hooks, &HookExecType::Pull);
 
     let reversed_hooks: Vec<_> = options.hooks.iter().rev().cloned().collect();
