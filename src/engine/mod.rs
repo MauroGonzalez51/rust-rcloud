@@ -32,4 +32,5 @@ pub use remote::{
 #[allow(unused_imports)]
 pub use sync::{
     ForceResult, HASH_METADATA_KEY, check_hooks, clean, execute_hooks, force, options, pull, push,
+    upload, upload_in_phases,
 };

@@ -56,9 +56,9 @@ doubles. Without them, Pool would repeat the walk through `push`, `pull`,
   a size-based count; later pushes change it only when the data saved by a
   better count repays the full re-upload that changing it costs.
 - The marker declares what the directory holds: `rcloud-payload` is `zip-files`
-  or `zip-pool`. A marker without it is read as `zip-files`, so existing remotes
-  keep working. Pull and push compare it with the configured layout before
-  moving any data.
+  or `zip-pool`. A marker without it declares nothing and is not compared, so
+  existing remotes keep working; the next push adds the key. Pull and push
+  compare it with the configured layout before moving any data.
 - Push builds and uploads only the shards whose digest changed, and uploads the
   marker only after the shards have uploaded, so a failed push can never leave
   the remote claiming shards it does not hold.

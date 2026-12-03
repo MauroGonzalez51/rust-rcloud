@@ -23,6 +23,7 @@ fn zip(layout: ZipLayout) -> Vec<HookConfig> {
         level: None,
         exclude: None,
         layout,
+        shards: Default::default(),
     })]
 }
 

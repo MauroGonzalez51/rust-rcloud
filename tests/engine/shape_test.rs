@@ -102,3 +102,53 @@ fn backup_leaves_the_shape_alone_wherever_it_sits() {
 fn shape_without_backup() -> PayloadShape {
     shape(&[zip(PUSH, ZipLayout::Files), encryption(PUSH)])
 }
+
+#[test]
+fn a_tree_names_its_layout_for_the_marker() {
+    assert_eq!(
+        shape(&[zip(PUSH, ZipLayout::Files)]).payload,
+        Some("zip-files")
+    );
+    assert_eq!(
+        shape(&[zip(PUSH, ZipLayout::Files), encryption(PUSH)]).payload,
+        Some("zip-files")
+    );
+}
+
+#[test]
+fn a_payload_without_a_marker_names_no_layout() {
+    assert_eq!(shape(&[]).payload, None);
+    assert_eq!(shape(&[zip(PUSH, ZipLayout::Archive)]).payload, None);
+    assert_eq!(
+        shape(&[zip(PUSH, ZipLayout::Archive), encryption(PUSH)]).payload,
+        None
+    );
+}
+
+#[test]
+fn zip_pool_is_a_tree_of_zip_shards_with_a_marker() {
+    let shape = shape(&[zip(PUSH, ZipLayout::Pool)]);
+
+    assert_eq!(shape.name, "docs");
+    assert_eq!(shape.kind, tree(".zip"));
+    assert_eq!(shape.state(), StateLocation::Marker);
+    assert_eq!(shape.object_suffix(), ".zip");
+    assert_eq!(shape.payload, Some("zip-pool"));
+}
+
+#[test]
+fn zip_pool_then_encryption_adds_enc_to_every_shard() {
+    let shape = shape(&[zip(PUSH, ZipLayout::Pool), encryption(PUSH)]);
+
+    assert_eq!(shape.name, "docs.enc");
+    assert_eq!(shape.kind, tree(".zip.enc"));
+    assert_eq!(shape.payload, Some("zip-pool"));
+}
+
+#[test]
+fn a_pool_has_the_same_remote_name_on_push_and_pull() {
+    let push = PayloadShape::of(&[zip(PUSH, ZipLayout::Pool)], "docs");
+    let pull = PayloadShape::of(&[zip(HookExecType::Pull, ZipLayout::Pool)], "docs");
+
+    assert_eq!(push, pull);
+}

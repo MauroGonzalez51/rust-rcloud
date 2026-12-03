@@ -63,6 +63,7 @@ fn zip_push() -> HookConfig {
         level: Some(6),
         exclude: None,
         layout: Default::default(),
+        shards: Default::default(),
     })
 }
 
@@ -72,6 +73,7 @@ fn zip_pull() -> HookConfig {
         level: None,
         exclude: None,
         layout: Default::default(),
+        shards: Default::default(),
     })
 }
 
@@ -405,6 +407,7 @@ fn zip_transform_runs_without_touching_dependencies() -> anyhow::Result<()> {
         level: Some(6),
         exclude: None,
         layout: Default::default(),
+        shards: Default::default(),
     });
 
     let ctx = HookContext::new(src, unused_dependencies(), &mock_remote(), &mock_path());

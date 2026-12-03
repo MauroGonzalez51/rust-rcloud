@@ -1,7 +1,7 @@
 use crate::{
     config::prelude::{AppConfig, HookConfig, HookExecType, PathConfig, Registry, Remote},
     engine,
-    hooks::prelude::{HookContext, HookContextMetadata, StateLocation},
+    hooks::prelude::{HookContext, HookContextMetadata, PushTarget, SourceFiles, StateLocation},
     log_debug, log_info, log_success, log_warn,
 };
 use anyhow::Context;
@@ -79,10 +79,57 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
     let previous_files =
         engine::manifest::load(&options.deps.storage_dir, &options.paths.path_config.id);
 
+    // An old registry may still hold paths that share a remote directory.
+    // They overwrite each other, so say so, once per push.
+    if let Some(other) = options
+        .registry
+        .lock()
+        .map_err(|e| anyhow::anyhow!("{}", e))?
+        .overlapping(
+            &options.paths.path_config.remote_id,
+            &options.paths.path_config.remote_path,
+            Some(&options.paths.path_config.id),
+        )
+    {
+        log_warn!(
+            "remote path '{}' overlaps with path {} ({}): they share a remote directory and \
+             overwrite each other",
+            options.paths.path_config.remote_path,
+            other.id,
+            other.remote_path
+        );
+    }
+
     let shape =
         engine::location::pushed_shape(options.hooks, &options.paths.path_config.remote_path);
 
     let stores_metadata = engine::state::stores(options.paths.remote, &shape);
+
+    let dependencies = options.deps.hooks();
+
+    let remote_dest =
+        engine::RemoteLocation::of(options.paths.remote, options.paths.path_config, &shape)
+            .location;
+
+    // What the remote directory says about itself: whether it holds another
+    // layout, and, for a hook that plans from it, what the last push left.
+    let remote_state = match shape.payload {
+        Some(_) => engine::state::read(
+            dependencies.rclone.as_ref(),
+            options.paths.remote,
+            &remote_dest,
+            &shape,
+        )?,
+        None => None,
+    };
+
+    // Uploading over a directory that holds another layout would mix the two.
+    // `--force` goes ahead; only what rcloud recorded is ever deleted.
+    if !*options.force {
+        engine::state::ensure_payload(&shape, remote_state.as_ref()).map_err(|err| {
+            anyhow::anyhow!("{err}. purge that remote directory or push with --force")
+        })?;
+    }
 
     let dependencies = options.deps.hooks();
 
@@ -130,7 +177,17 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
             options.paths.remote,
             options.paths.path_config,
         )
-        .with_metadata(HookContextMetadata::CalculatedHash, &processed_hash),
+        .with_metadata(HookContextMetadata::CalculatedHash, &processed_hash)
+        .with_source(SourceFiles {
+            current: scan.files.clone(),
+            previous: previous_files.clone(),
+        })
+        .with_target(PushTarget {
+            location: remote_dest.clone(),
+            shape: shape.clone(),
+            state: remote_state,
+            force: *options.force,
+        }),
         options.hooks,
         options.config,
     )?;
@@ -170,10 +227,6 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
 
     log_debug!("final_path: {:?}", final_path);
 
-    let remote_dest =
-        engine::RemoteLocation::of(options.paths.remote, options.paths.path_config, &shape)
-            .location;
-
     let prefixed: Vec<(String, &str)> = extra_metadata
         .iter()
         .map(|(k, v)| (format!("{}{}", engine::USER_METADATA_PREFIX, k), v.as_str()))
@@ -189,50 +242,65 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
     // A tree keeps its state in the marker, not on every object, so forcing
     // never has to rewrite identical files for it to land.
     let in_marker = shape.state() == StateLocation::Marker;
-    let metadata = engine::state::attach(&shape, &final_path, metadata)?;
+    match &context.outcome {
+        // The hook decided what to upload and what to delete: objects first, the
+        // marker last. The manifest-based mirror below does not apply to it.
+        Some(outcome) => engine::upload_in_phases(
+            dependencies.rclone.as_ref(),
+            &final_path,
+            &remote_dest,
+            &shape,
+            &metadata,
+            outcome,
+        )?,
+        None => {
+            let metadata = engine::state::attach(&shape, &final_path, metadata)?;
 
-    let status = dependencies.rclone.transfer(
-        final_path
-            .to_str()
-            .context("failed to convert final_path to str")?,
-        &remote_dest,
-        &metadata,
-        *options.force && !in_marker,
-    )?;
+            let status = dependencies.rclone.transfer(
+                final_path
+                    .to_str()
+                    .context("failed to convert final_path to str")?,
+                &remote_dest,
+                &metadata,
+                *options.force && !in_marker,
+            )?;
 
-    if !status.success() {
-        anyhow::bail!("rclone push sync failed");
-    }
+            if !status.success() {
+                anyhow::bail!("rclone push sync failed");
+            }
 
-    // `rclone copy` never deletes. A directory payload (pushed as-is or as
-    // per-file objects) is a mirror, so files that are no longer part of the
-    // upload go too: deleted locally, or newly excluded by a hook. Only files
-    // the previous manifest knew are touched, never foreign ones.
-    if let Some(previous) = &previous_files
-        && final_path.is_dir()
-    {
-        let suffix = shape.object_suffix();
+            // `rclone copy` never deletes. A directory payload (pushed as-is or as
+            // per-file objects) is a mirror, so files that are no longer part of the
+            // upload go too: deleted locally, or newly excluded by a hook. Only files
+            // the previous manifest knew are touched, never foreign ones.
+            if let Some(previous) = &previous_files
+                && final_path.is_dir()
+            {
+                let suffix = shape.object_suffix();
 
-        let uploaded: std::collections::BTreeSet<String> = walkdir::WalkDir::new(&final_path)
-            .into_iter()
-            .filter_map(Result::ok)
-            .filter(|e| e.file_type().is_file())
-            .filter_map(|e| {
-                let relative = e.path().strip_prefix(&final_path).ok()?.to_str()?;
-                Some(
-                    relative
-                        .strip_suffix(suffix)
-                        .unwrap_or(relative)
-                        .to_string(),
-                )
-            })
-            .collect();
+                let uploaded: std::collections::BTreeSet<String> =
+                    walkdir::WalkDir::new(&final_path)
+                        .into_iter()
+                        .filter_map(Result::ok)
+                        .filter(|e| e.file_type().is_file())
+                        .filter_map(|e| {
+                            let relative = e.path().strip_prefix(&final_path).ok()?.to_str()?;
+                            Some(
+                                relative
+                                    .strip_suffix(suffix)
+                                    .unwrap_or(relative)
+                                    .to_string(),
+                            )
+                        })
+                        .collect();
 
-        for file in engine::manifest::removed(previous, &uploaded) {
-            log_info!("removing from remote: {}{}", file, suffix);
-            dependencies
-                .rclone
-                .delete_file(&format!("{}/{}{}", remote_dest, file, suffix))?;
+                for file in engine::manifest::removed(previous, &uploaded) {
+                    log_info!("removing from remote: {}{}", file, suffix);
+                    dependencies
+                        .rclone
+                        .delete_file(&format!("{}/{}{}", remote_dest, file, suffix))?;
+                }
+            }
         }
     }
 

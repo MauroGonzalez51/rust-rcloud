@@ -19,7 +19,7 @@ impl<'a> Default for LocalArgs<'a> {
     }
 }
 
-fn describe(hooks: &[crate::config::prelude::HookConfig]) -> String {
+pub fn describe(hooks: &[crate::config::prelude::HookConfig]) -> String {
     match hooks.is_empty() {
         true => "none".to_string(),
         false => hooks
@@ -27,6 +27,41 @@ fn describe(hooks: &[crate::config::prelude::HookConfig]) -> String {
             .map(|hook| hook.to_string())
             .collect::<Vec<_>>()
             .join(", "),
+    }
+}
+
+/// The Zip layout and shard setting a push pipeline uses, `None` without a Zip
+/// hook.
+fn zip_setup(
+    hooks: &[crate::config::prelude::HookConfig],
+) -> Option<(
+    crate::hooks::prelude::ZipLayout,
+    crate::hooks::prelude::Shards,
+)> {
+    hooks.iter().find_map(|hook| match hook {
+        crate::config::prelude::HookConfig::Zip(zip) => Some((zip.layout, zip.shards)),
+        _ => None,
+    })
+}
+
+/// What changing the Zip layout or the shard count does to the remote copy, or
+/// `None` when neither changed.
+pub fn layout_warning(current: &PathConfigHooks, updated: &PathConfigHooks) -> Option<String> {
+    use crate::hooks::prelude::ZipLayout;
+
+    let (before, after) = (zip_setup(&current.push)?, zip_setup(&updated.push)?);
+
+    match (before, after) {
+        (before, after) if before == after => None,
+        ((ZipLayout::Pool, _), (ZipLayout::Pool, _)) => Some(
+            "the shard count changed: the next push re-uploads every shard and removes the old ones"
+                .to_string(),
+        ),
+        ((old, _), (new, _)) if old != new => Some(format!(
+            "the layout changed from {old:?} to {new:?}: the remote directory still holds the \
+             old layout, so the next push needs --force and leaves its objects in place"
+        )),
+        _ => None,
     }
 }
 
@@ -93,6 +128,16 @@ pub fn path_edit(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         .prompt()
         .context("failed to get remote path")?;
 
+    // Only a new remote path has to be free: a registry that already shares a
+    // directory must still let the other fields of its paths be edited.
+    if remote_path != current.remote_path {
+        context.with_registry()?.ensure_free_remote_path(
+            &current.remote_id,
+            &remote_path,
+            Some(&current.id),
+        )?;
+    }
+
     let change_hooks = Confirm::new("Change hooks?")
         .with_help_message(&format!(
             "now -> push: {} | pull: {}",
@@ -105,7 +150,10 @@ pub fn path_edit(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let hooks = match change_hooks {
         true => {
-            let (push, pull) = hooks::declare_hooks().context("failed to get hooks")?;
+            let (mut push, pull) = hooks::declare_hooks().context("failed to get hooks")?;
+
+            hooks::declare_shards(&mut push, std::path::Path::new(&local_path))
+                .context("failed to get shards")?;
             PathConfigHooks { push, pull }
         }
         false => current.hooks.clone(),
@@ -132,6 +180,10 @@ pub fn path_edit(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
             describe(&updated.hooks.push),
             describe(&updated.hooks.pull)
         );
+    }
+
+    if let Some(warning) = layout_warning(&current.hooks, &updated.hooks) {
+        log_warn!("{warning}");
     }
 
     if current.hash.is_some() {

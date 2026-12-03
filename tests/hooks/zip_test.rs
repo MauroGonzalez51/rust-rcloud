@@ -46,6 +46,7 @@ fn test_zip_single_file() -> anyhow::Result<()> {
         level: Some(6),
         exclude: None,
         layout: Default::default(),
+        shards: Default::default(),
     };
 
     let hook = ZipHook::from(config);
@@ -87,6 +88,7 @@ fn test_zip_directory() -> anyhow::Result<()> {
         level: Some(6),
         exclude: None,
         layout: Default::default(),
+        shards: Default::default(),
     };
 
     let hook = ZipHook::from(config);
@@ -119,6 +121,7 @@ fn test_zip_with_exclusions() -> anyhow::Result<()> {
         level: Some(6),
         exclude: Some(vec!["*.log".to_string()]),
         layout: Default::default(),
+        shards: Default::default(),
     };
 
     let hook = ZipHook::from(config);

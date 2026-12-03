@@ -47,6 +47,10 @@ impl Hook for EncryptionHook {
     /// Appends `.enc` to the name. A tree stays a tree with `.enc` added to
     /// each object; anything else becomes one encrypted object.
     fn shape(&self, shape: PayloadShape) -> PayloadShape {
+        let payload = shape
+            .payload
+            .filter(|_| matches!(shape.kind, PayloadKind::Tree { .. }));
+
         let kind = match shape.kind {
             PayloadKind::Tree {
                 object_suffix,
@@ -61,6 +65,7 @@ impl Hook for EncryptionHook {
         PayloadShape {
             name: format!("{}.enc", shape.name),
             kind,
+            payload,
         }
     }
 }

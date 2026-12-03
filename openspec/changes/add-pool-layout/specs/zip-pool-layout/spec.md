@@ -143,8 +143,8 @@ by an exclude pattern at push time SHALL NOT be restored.
 ### Requirement: The remote declares its layout
 The state marker of a Zip directory payload SHALL record the layout that wrote
 it as `rcloud-payload`, with the value `zip-files` or `zip-pool`. A marker
-without that key SHALL be read as `zip-files`. Before moving any data, pull and
-push SHALL compare it with the configured layout. A pull SHALL fail on a
+without that key declares nothing and SHALL NOT be compared. Before moving any
+data, pull and push SHALL compare a declared layout with the configured layout. A pull SHALL fail on a
 mismatch, naming both values. A push SHALL fail on a mismatch unless `--force`
 is given, and with `--force` it SHALL go on without deleting objects it did not
 record.
@@ -161,9 +161,9 @@ record.
 - **WHEN** the same push runs with `--force`
 - **THEN** the pool payload is uploaded, the marker is rewritten with `zip-pool`, and the old `.zst` objects are still there
 
-#### Scenario: Legacy marker
-- **WHEN** a path configured as `Files` is pushed or pulled against a marker written before this change, with no `rcloud-payload`
-- **THEN** it is treated as `zip-files` and works as before, and the next push adds the key
+#### Scenario: Marker without the key
+- **WHEN** a path is pushed or pulled against a marker written before this change, with no `rcloud-payload`
+- **THEN** nothing is compared and it works as before, and the next push adds the key
 
 ### Requirement: Mirror deletion
 After a push, the remote SHALL NOT keep a shard archive that rcloud uploaded for
@@ -209,10 +209,12 @@ content did not change.
 - **THEN** the restored tree matches the pushed one
 
 ### Requirement: A remote directory belongs to one path
-Adding or editing a path SHALL be rejected when its remote location, on the same
-remote, equals the remote location of another path, contains it, or is
-contained in it. A registry that already holds such paths SHALL still load, and
-a push of any of them SHALL warn, naming the other path.
+Adding a path, or editing a path so that its remote location changes, SHALL be
+rejected when the resulting remote location, on the same remote, equals the
+remote location of another path, contains it, or is contained in it. Editing a
+path without changing its remote location SHALL NOT be blocked by such an
+overlap. A registry that already holds such paths SHALL still load, and a push
+of any of them SHALL warn, naming the other path.
 
 #### Scenario: Same directory is rejected
 - **WHEN** the user adds a path whose remote location equals another path's
@@ -224,4 +226,4 @@ a push of any of them SHALL warn, naming the other path.
 
 #### Scenario: Old registry still loads
 - **WHEN** a registry saved before this change holds two paths that share a directory
-- **THEN** it loads, and pushing either path warns that the directory is shared
+- **THEN** it loads, pushing either path warns that the directory is shared, and editing one of them without changing its remote path is allowed

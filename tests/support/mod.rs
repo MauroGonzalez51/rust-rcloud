@@ -43,6 +43,13 @@ pub struct MockRcloneRunner {
     pub transfers: Mutex<Vec<Transfer>>,
     /// Any rclone call panics: for tests proving a code path never reaches it.
     pub forbidden: bool,
+    /// The n-th `transfer` call (1-based) exits with an error.
+    pub failing_transfer: Option<usize>,
+    /// What `read_file` returns once set, replacing `file_result`: lets a test
+    /// publish the marker one push left for the next.
+    pub served_file: Mutex<Option<Vec<u8>>>,
+    /// What `list` returns once set, replacing `list_result`.
+    pub served_list: Mutex<Option<Vec<String>>>,
 }
 
 impl MockRcloneRunner {
@@ -57,7 +64,26 @@ impl MockRcloneRunner {
             download_files: Vec::new(),
             transfers: Mutex::new(Vec::new()),
             forbidden: false,
+            failing_transfer: None,
+            served_file: Mutex::new(None),
+            served_list: Mutex::new(None),
         }
+    }
+
+    /// From now on `read_file` returns `bytes`.
+    pub fn serve_file(&self, bytes: Vec<u8>) {
+        *self.served_file.lock().unwrap() = Some(bytes);
+    }
+
+    /// From now on `list` returns `lines`.
+    pub fn serve_list(&self, lines: Vec<String>) {
+        *self.served_list.lock().unwrap() = Some(lines);
+    }
+
+    /// A runner whose n-th `transfer` (1-based) fails.
+    pub fn with_failing_transfer(mut self, n: usize) -> Self {
+        self.failing_transfer = Some(n);
+        self
     }
 
     /// A runner whose every call panics.
@@ -149,6 +175,10 @@ impl RcloneRunner for MockRcloneRunner {
             snapshot,
         });
 
+        if self.failing_transfer == Some(self.transfers.lock().unwrap().len()) {
+            return Ok(failure_status());
+        }
+
         if !self.download_files.is_empty() && Path::new(dst).is_dir() {
             for (name, bytes) in &self.download_files {
                 let target = Path::new(dst).join(name);
@@ -190,7 +220,12 @@ impl RcloneRunner for MockRcloneRunner {
     fn list(&self, remote_path: &str) -> anyhow::Result<Vec<String>> {
         self.assert_allowed("list");
         self.record(&["list", remote_path]);
-        Ok(self.list_result.clone())
+        Ok(self
+            .served_list
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| self.list_result.clone()))
     }
 
     fn purge(&self, remote_path: &str) -> anyhow::Result<()> {
@@ -202,7 +237,12 @@ impl RcloneRunner for MockRcloneRunner {
     fn read_file(&self, remote_path: &str) -> anyhow::Result<Option<Vec<u8>>> {
         self.assert_allowed("read_file");
         self.record(&["read_file", remote_path]);
-        Ok(self.file_result.clone())
+        Ok(self
+            .served_file
+            .lock()
+            .unwrap()
+            .clone()
+            .or_else(|| self.file_result.clone()))
     }
 
     fn delete_file(&self, remote_path: &str) -> anyhow::Result<()> {
@@ -248,6 +288,21 @@ pub fn default_test_dependencies() -> HookDependencies {
 }
 
 /// A successful `ExitStatus` portable across platforms.
+fn failure_status() -> std::process::ExitStatus {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        std::process::ExitStatus::from_raw(1 << 8)
+    }
+    #[cfg(not(unix))]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "exit 1"])
+            .status()
+            .unwrap()
+    }
+}
+
 fn success_status() -> std::process::ExitStatus {
     // Spawning `true`/cmd is the simplest portable way to obtain a real
     // successful ExitStatus without platform-specific from_raw.

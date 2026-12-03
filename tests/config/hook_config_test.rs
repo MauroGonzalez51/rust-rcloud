@@ -30,6 +30,7 @@ fn modifies_filename_matches_registration() {
         level: None,
         exclude: None,
         layout: Default::default(),
+        shards: Default::default(),
     });
     let enc = HookConfig::Encryption(EncryptionHookConfig {
         exec: HookExecType::Push,
@@ -55,6 +56,7 @@ fn hook_type_and_exec_type_accessors() {
         level: None,
         exclude: None,
         layout: Default::default(),
+        shards: Default::default(),
     });
 
     assert_eq!(zip.hook_type(), &Hooks::Zip);
@@ -68,6 +70,7 @@ fn hook_config_roundtrips_through_json() -> anyhow::Result<()> {
         level: Some(9),
         exclude: Some(vec!["*.log".into()]),
         layout: Default::default(),
+        shards: Default::default(),
     });
 
     let json = serde_json::to_string(&zip)?;

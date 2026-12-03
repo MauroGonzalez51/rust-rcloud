@@ -13,6 +13,7 @@ fn hook(level: Option<i64>, exclude: Option<Vec<String>>) -> ZipHook {
         level,
         exclude,
         layout: ZipLayout::Archive,
+        shards: Default::default(),
     }
 }
 
@@ -22,6 +23,7 @@ fn files_hook(exec: HookExecType, exclude: Option<Vec<String>>) -> ZipHook {
         level: Some(6),
         exclude,
         layout: ZipLayout::Files,
+        shards: Default::default(),
     }
 }
 

@@ -58,7 +58,8 @@ N changes, but costs N hashes per file, and N changes rarely and explicitly).
 `shard-<idx>.zip`, the index padded to `max(3, digits(N - 1))`. Entries are
 sorted by relative path, compressed with zstd at the hook's level, with the
 epoch as modification time and fixed permissions `0644`, and are streamed to a
-temporary file one source file at a time. Same inputs, same bytes (spec:
+temporary file one source file at a time. Measured: building a shard from
+200 MiB of incompressible files raised the process peak from 7 to 13 MiB. Same inputs, same bytes (spec:
 Deterministic shard archives), so even with the marker lost, `rclone
 --checksum` recognises identical shards. With Encryption the random nonce
 breaks byte equality, which is why the spec scopes that scenario to the
@@ -127,8 +128,10 @@ Keys written into `.rcloud.json` for a Pool path, besides the existing
 - `rcloud-shard-<idx> = digest` for every non-empty shard.
 
 `Files` writes `rcloud-payload = zip-files`. A marker without `rcloud-payload`
-is read as `zip-files`, so every remote pushed before this change keeps
-working with no migration.
+declares nothing and is not compared, so every remote pushed before this change
+keeps working with no migration, and its next push adds the key. The one
+protection lost is a `Pool` push over a key-less `Files` directory, which is
+not detected until that key exists.
 
 The value comes from the payload shape: the tree variant carries an id (`zip-files`
 or `zip-pool`) set by the hook's shape effect, and the engine only compares two
@@ -157,8 +160,10 @@ Both directions read the marker before moving data, through `engine::state`.
 
 ### 7. One path per remote directory
 
-The registry rejects, when a path is added or edited, a remote location that
-equals another path's on the same remote, contains it, or is contained in it.
+The registry rejects, when a path is added or its remote path is edited, a remote
+location that equals another path's on the same remote, contains it, or is
+contained in it. Editing anything else about a path never trips it, so a registry
+that already shares a directory can still be maintained.
 The check is one function over the registry, run by `path add` and `path edit`.
 A registry that already breaks the rule still loads, and `push` warns once per
 run naming the other path. Pull and status are untouched.
@@ -188,10 +193,14 @@ are never built, so never re-encrypted.
 
 ### 9. The hook plans and builds; the engine stays generic
 
-In `acquire` the Pool hook reads the marker and lists the remote directory,
-and resolves the count (Decision 4). In `transform` it plans (pure) and builds
-only the changed shards into the output directory. It reports a **payload
-outcome** on the context:
+The engine reads the remote marker and hands it to the hooks on the context,
+with the remote location, the final payload shape and the `--force` flag (a
+`PushTarget`). The Pool hook then, in `transform`, lists the remote directory
+through the injected runner (like Backup, whose `transform` is also impure by
+design; `acquire` stays empty so a pipeline that calls `transform` directly
+keeps working), resolves the count (Decision 4), plans (pure) and builds only
+the changed shards into the output directory. It reports a **payload outcome**
+on the context:
 
 ```rust
 pub struct PayloadOutcome {
@@ -207,11 +216,11 @@ pub struct PayloadOutcome {
 the new plan does not use. Only objects rcloud recorded are touched, so a
 marker lost means leftovers stay (they look foreign).
 
-The context carries the final payload shape so the hook names objects as they
-will appear remotely (`shard-007.zip`, or `shard-007.zip.enc` when Encryption
-follows), both when checking the listing and when naming what to remove.
-`HookContext` also gains the per-file hashes the engine already has (push
-only).
+The `PushTarget` carries the final payload shape so the hook names objects as
+they will appear remotely (`shard-007.zip`, or `shard-007.zip.enc` when
+Encryption follows), both when checking the listing and when naming what to
+remove. `HookContext` also gains the per-file hashes the engine already has,
+and those of the last sync (push only).
 
 **Alternative:** plan in the engine. Rejected: it needs the exclude patterns
 and the shard format, which is exactly the hook knowledge `decouple-sync-engine`
@@ -287,18 +296,19 @@ push only deletes what it recorded.
 - **Zip determinism can drift with a `zip` crate upgrade** → at worst a
   one-time re-upload; the format version in the digest makes a deliberate
   change explicit.
-- **A hook now does remote I/O** → only in `acquire`, which the trait defines
-  for that purpose, and covered by the mock runner.
+- **A hook now does remote I/O** → one `lsf`, in `transform` through the
+  injected runner (as Backup does), covered by the mock runner.
 - **File modes and mtimes are lost** → same as `Files`; documented.
 - **A stricter push on layout mismatch** → only when the marker declares a
-  different layout (or none, read as `zip-files`); `--force` overrides.
+  different layout (a marker with no key declares nothing and never blocks); `--force`
+  overrides.
 - **Old registries with shared directories keep loading** → the push warns; the
   rule is enforced only when a path is added or edited.
 
 ## Migration Plan
 
 Additive: no registry or remote migration, and `Archive` is untouched. The
-`Files` marker gains one key; a marker without it reads as `zip-files`. Land in
+`Files` marker gains one key; a marker without it is not compared. Land in
 order: the marker key and the layout check, the one-path-per-directory check,
 context plumbing and the outcome in the engine (with tests on the mock), then
 layout/config/shape, then assignment, plan and build, then `Auto`, then push,
@@ -311,8 +321,8 @@ first.
 
 ## Open Questions
 
-- Whether the manifest saved by the engine carries file sizes, or `Auto` takes
-  them from the scan on each push. Does not change the spec.
+- Resolved: the manifest holds hashes only, so `Auto` takes file sizes from a
+  `stat` of each included file during the push.
 - Whether switching to `Pool` should offer to purge leftovers of the previous
   layout. Does not change the spec.
 - Extending plaintext change detection to `Files` + `Encryption`, which would

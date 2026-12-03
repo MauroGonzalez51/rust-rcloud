@@ -24,6 +24,15 @@ use std::{collections::BTreeMap, path::Path};
 /// in `.zst`, so no payload file can collide with it.
 pub const MARKER_FILE: &str = ".rcloud.json";
 
+/// Marker key naming what the directory holds (`zip-files`, `zip-pool`).
+pub const PAYLOAD_KEY: &str = "rcloud-payload";
+
+/// What the marker `state` says its directory holds, `None` for a marker
+/// written before the key existed.
+pub fn declared(state: &BTreeMap<String, String>) -> Option<&str> {
+    state.get(PAYLOAD_KEY).map(String::as_str)
+}
+
 /// Writes the marker into `dir`, the per-file payload about to be uploaded.
 pub fn write(dir: &Path, metadata: &BTreeMap<String, String>) -> anyhow::Result<()> {
     std::fs::write(dir.join(MARKER_FILE), serde_json::to_vec(metadata)?)

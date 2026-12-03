@@ -49,6 +49,7 @@ impl ZipHookConfig {
             level: Some(level),
             exclude,
             layout,
+            shards: Default::default(),
         }
     }
 
@@ -58,6 +59,7 @@ impl ZipHookConfig {
             level: None,
             exclude: None,
             layout,
+            shards: Default::default(),
         }
     }
 
@@ -79,12 +81,15 @@ impl ZipHookConfig {
 
     /// Must match on both directions: it describes the data on the remote.
     fn layout() -> anyhow::Result<ZipLayout> {
-        Select::new("Remote layout", vec![ZipLayout::Archive, ZipLayout::Files])
-            .with_help_message(
-                "Files needs a directory and cannot be combined with incremental encryption",
-            )
-            .prompt()
-            .context("failed to get remote layout")
+        Select::new(
+            "Remote layout",
+            vec![ZipLayout::Archive, ZipLayout::Files, ZipLayout::Pool],
+        )
+        .with_help_message(
+            "Files and Pool need a directory; Pool groups the files into a few archives",
+        )
+        .prompt()
+        .context("failed to get remote layout")
     }
 
     fn level() -> CustomType<'static, i64> {

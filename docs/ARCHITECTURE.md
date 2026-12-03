@@ -199,6 +199,13 @@ With layout Files the remote state (`rcloud-hash`, `rcloud-user-*`) is kept in a
 `.rcloud.json` marker inside the remote directory instead of on every object
 (see `src/engine/remote/marker.rs`), because push only refreshes the files it uploads.
 
+The marker also says what the directory holds: `rcloud-payload` is `zip-files`
+(or `zip-pool`, once that layout lands). The hook names it through
+`PayloadShape::payload`; the engine only compares two strings. Pull fails on a
+mismatch with the configured layout, and push fails unless `--force` is given.
+A marker without the key declares nothing and is not compared; the next push
+adds it.
+
 See [`HOOKS.md`](HOOKS.md) for how to add one.
 
 ### Encryption format

@@ -47,19 +47,28 @@ pub fn attach<'a>(
 ) -> anyhow::Result<Vec<(&'a str, &'a str)>> {
     match shape.state() {
         StateLocation::Marker => {
-            super::marker::write(
-                payload,
-                &entries
-                    .iter()
-                    .filter(|(_, value)| !value.is_empty())
-                    .map(|(key, value)| (key.to_string(), value.to_string()))
-                    .collect(),
-            )?;
+            super::marker::write(payload, &marker_state(shape, &entries))?;
 
             Ok(Vec::new())
         }
         StateLocation::ObjectMetadata => Ok(entries),
     }
+}
+
+/// What the marker of a tree holds: `entries` without the empty ones, and the
+/// payload id the shape names.
+pub fn marker_state(shape: &PayloadShape, entries: &[(&str, &str)]) -> BTreeMap<String, String> {
+    let mut state: BTreeMap<String, String> = entries
+        .iter()
+        .filter(|(_, value)| !value.is_empty())
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+
+    if let Some(id) = shape.payload {
+        state.insert(super::marker::PAYLOAD_KEY.to_string(), id.to_string());
+    }
+
+    state
 }
 
 /// Removes what the state left in a downloaded payload. It is rcloud's own
@@ -69,4 +78,31 @@ pub fn discard(shape: &PayloadShape, downloaded: &Path) {
     if shape.state() == StateLocation::Marker {
         let _ = std::fs::remove_file(downloaded.join(super::marker::MARKER_FILE));
     }
+}
+
+/// Fails when the remote directory declares another layout than the one the
+/// path is configured for. `remote` is the state read from the marker; no
+/// marker, a marker that declares nothing, or a payload without one has
+/// nothing to compare.
+///
+/// # Errors
+/// Returns an error naming the declared and the configured layout.
+pub fn ensure_payload(
+    shape: &PayloadShape,
+    remote: Option<&BTreeMap<String, String>>,
+) -> anyhow::Result<()> {
+    let (Some(expected), Some(remote)) = (shape.payload, remote) else {
+        return Ok(());
+    };
+
+    let Some(declared) = super::marker::declared(remote) else {
+        return Ok(());
+    };
+
+    anyhow::ensure!(
+        declared == expected,
+        "the remote directory holds '{declared}' but the path is configured as '{expected}'"
+    );
+
+    Ok(())
 }

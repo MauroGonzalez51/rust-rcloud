@@ -22,6 +22,44 @@ pub enum HookContextMetadata {
     CalculatedHash,
 }
 
+/// The files of the source as the push sees them, for a hook that decides
+/// what changed without reading the files again.
+#[derive(Debug, Clone, Default)]
+pub struct SourceFiles {
+    /// SHA-256 of every file, keyed by path relative to the source.
+    pub current: crate::utils::hash::Files,
+    /// The same, as of the last successful sync; `None` when there is none.
+    pub previous: Option<crate::utils::hash::Files>,
+}
+
+/// Where a push is going, for a hook that needs to know what the remote holds
+/// before it builds anything.
+#[derive(Debug, Clone)]
+pub struct PushTarget {
+    /// The remote directory or object the payload is uploaded to, as rclone
+    /// names it (`drive:backups/docs`).
+    pub location: String,
+    /// What the whole pipeline leaves there, so a hook names objects as they
+    /// will appear (`shard-007.zip.enc` when Encryption follows).
+    pub shape: crate::hooks::shape::PayloadShape,
+    /// The state the remote marker holds now; `None` when there is none.
+    pub state: Option<std::collections::BTreeMap<String, String>>,
+    /// Whether the push was forced: nothing is skipped.
+    pub force: bool,
+}
+
+/// What a hook tells the engine about the payload it produced, beyond the
+/// files themselves. Only the engine acts on it, so it stays ignorant of how
+/// the hook laid the payload out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PayloadOutcome {
+    /// Entries to merge into the state kept on the remote.
+    pub state: std::collections::BTreeMap<String, String>,
+    /// Remote objects, relative to the payload directory, to delete once the
+    /// upload has succeeded.
+    pub remove: Vec<String>,
+}
+
 /// Mutable state threaded through the hook pipeline for one sync operation.
 ///
 /// `path` is the value each hook reads and rewrites: it starts at the source
@@ -42,6 +80,12 @@ pub struct HookContext {
     pub path_config: PathConfig,
     /// Cross-hook communication channel keyed by [`HookContextMetadata`].
     pub metadata: std::collections::HashMap<HookContextMetadata, String>,
+    /// The source's files (push only).
+    pub source: Option<std::sync::Arc<SourceFiles>>,
+    /// What a hook reported about the payload it produced.
+    pub outcome: Option<PayloadOutcome>,
+    /// Where the push is going (push only).
+    pub target: Option<std::sync::Arc<PushTarget>>,
 }
 
 impl HookContext {
@@ -58,7 +102,28 @@ impl HookContext {
             dependencies,
             remote_config: remote_config.clone(),
             path_config: path_config.clone(),
+            source: None,
+            outcome: None,
+            target: None,
         }
+    }
+
+    /// Returns a copy that knows where the push is going.
+    pub fn with_target(mut self, target: PushTarget) -> Self {
+        self.target = Some(std::sync::Arc::new(target));
+        self
+    }
+
+    /// Returns a copy that carries the source's files.
+    pub fn with_source(mut self, source: SourceFiles) -> Self {
+        self.source = Some(std::sync::Arc::new(source));
+        self
+    }
+
+    /// Returns a copy that carries what a hook reports to the engine.
+    pub fn with_outcome(mut self, outcome: PayloadOutcome) -> Self {
+        self.outcome = Some(outcome);
+        self
     }
 
     /// Returns a copy with `key` set to `value` in the metadata map.
@@ -76,6 +141,9 @@ impl HookContext {
             dependencies: self.dependencies.clone(),
             remote_config: self.remote_config.clone(),
             path_config: self.path_config.clone(),
+            source: self.source.clone(),
+            outcome: self.outcome.clone(),
+            target: self.target.clone(),
         }
     }
 

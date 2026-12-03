@@ -66,6 +66,18 @@ impl ZipHook {
 
                 Ok(ctx.with_path(self.decompress(&ctx.path, cfg)?))
             }
+            (HookExecType::Push, ZipLayout::Pool) => {
+                anyhow::bail!("a Pool push needs the engine to say where it is going")
+            }
+            (HookExecType::Pull, ZipLayout::Pool) => {
+                anyhow::ensure!(
+                    ctx.path.is_dir(),
+                    "expected a directory of shard archives but the remote holds a single file. \
+                     the hook is configured with layout Pool; was the path pushed with layout Archive?"
+                );
+
+                Ok(ctx.with_path(self.decompress_pool(&ctx.path, cfg)?))
+            }
             (HookExecType::Pull, ZipLayout::Files) => {
                 anyhow::ensure!(
                     ctx.path.is_dir(),

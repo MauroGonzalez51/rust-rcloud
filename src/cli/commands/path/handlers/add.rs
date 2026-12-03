@@ -52,6 +52,10 @@ pub fn path_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
             .context("failed to get remote path")?,
     };
 
+    context
+        .with_registry()?
+        .ensure_free_remote_path(remote_id, remote_path, None)?;
+
     log_debug!(
         "{} -> (remote_id: {}):{}",
         local_path,
@@ -59,7 +63,10 @@ pub fn path_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         remote_path
     );
 
-    let (push, pull) = hooks::declare_hooks().context("failed to get hooks")?;
+    let (mut push, pull) = hooks::declare_hooks().context("failed to get hooks")?;
+
+    hooks::declare_shards(&mut push, std::path::Path::new(&local_path))
+        .context("failed to get shards")?;
 
     let tags = TagOption::declare(std::sync::Arc::clone(&context.registry))
         .context("failed to get tags")?;

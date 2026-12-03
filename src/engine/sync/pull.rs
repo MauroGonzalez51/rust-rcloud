@@ -60,15 +60,21 @@ pub fn pull(options: PullOptions) -> anyhow::Result<()> {
 
     let dependencies = options.deps.hooks();
 
-    // The hash push stored on the remote lets us skip the download entirely
-    // when it already matches the local one.
-    if let Some(remote_hash) = engine::state::read(
+    let remote_state = engine::state::read(
         dependencies.rclone.as_ref(),
         options.paths.remote,
         &remote_path,
         &shape,
-    )?
-    .and_then(|meta| meta.get(engine::HASH_METADATA_KEY).cloned())
+    )?;
+
+    // A directory pushed with another layout cannot be restored as this one.
+    engine::state::ensure_payload(&shape, remote_state.as_ref())?;
+
+    // The hash push stored on the remote lets us skip the download entirely
+    // when it already matches the local one.
+    if let Some(remote_hash) = remote_state
+        .as_ref()
+        .and_then(|meta| meta.get(engine::HASH_METADATA_KEY).cloned())
         && engine::force(
             &HookExecType::Pull,
             options.force,

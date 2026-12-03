@@ -10,6 +10,8 @@ use std::{
 };
 
 const FILES_PREFIX: &str = "rcloud-files-";
+/// What a `Files` directory calls itself in its marker.
+pub const PAYLOAD_ID: &str = "zip-files";
 /// Extension of each per-file object.
 pub const FILE_SUFFIX: &str = ".zst";
 /// zstd's own default, used when the config carries no level.

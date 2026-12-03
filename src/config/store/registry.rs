@@ -140,6 +140,48 @@ impl Registry {
         Ok(())
     }
 
+    /// The path, other than `except`, whose remote directory is the same as
+    /// `remote_path` on `remote_id`, holds it, or is held by it.
+    ///
+    /// A remote directory has one owner: two paths in the same one overwrite
+    /// each other's marker and objects. Not part of [`validate`](Self::validate),
+    /// so a registry saved before this rule still loads.
+    pub fn overlapping(
+        &self,
+        remote_id: &str,
+        remote_path: &str,
+        except: Option<&str>,
+    ) -> Option<&PathConfig> {
+        self.paths.iter().find(|other| {
+            other.remote_id == remote_id
+                && Some(other.id.as_str()) != except
+                && remote_paths_overlap(&other.remote_path, remote_path)
+        })
+    }
+
+    /// Fails naming the path that already owns an overlapping remote directory.
+    ///
+    /// # Errors
+    /// Returns an error when [`overlapping`](Self::overlapping) finds one.
+    pub fn ensure_free_remote_path(
+        &self,
+        remote_id: &str,
+        remote_path: &str,
+        except: Option<&str>,
+    ) -> anyhow::Result<()> {
+        match self.overlapping(remote_id, remote_path, except) {
+            Some(other) => bail!(
+                "remote path '{}' overlaps with path {} ({} -> {}): a remote directory \
+                 belongs to a single path",
+                remote_path,
+                other.id,
+                other.local_path,
+                other.remote_path
+            ),
+            None => Ok(()),
+        }
+    }
+
     /// Runs `function` against a mutable registry and persists the result.
     ///
     /// If saving fails, the in-memory state is restored to the snapshot taken
@@ -195,4 +237,19 @@ impl std::fmt::Display for Registry {
             Err(_) => write!(f, "[ Error ] config could not be serialized"),
         }
     }
+}
+
+/// Whether two remote paths are the same directory or one is inside the other.
+/// Compared by whole components, so `a/b` and `a/bc` do not overlap.
+fn remote_paths_overlap(a: &str, b: &str) -> bool {
+    let components = |path: &str| -> Vec<String> {
+        path.split('/')
+            .filter(|part| !part.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let (a, b) = (components(a), components(b));
+    let shared = a.len().min(b.len());
+
+    a[..shared] == b[..shared]
 }

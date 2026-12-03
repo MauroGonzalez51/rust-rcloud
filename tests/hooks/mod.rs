@@ -9,4 +9,6 @@
 // Interactive builders and rclone-backed paths are not covered.
 
 pub mod hook_builder_test;
+pub mod hook_context_test;
+pub mod shards_test;
 pub mod zip_test;

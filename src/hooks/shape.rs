@@ -41,6 +41,10 @@ pub struct PayloadShape {
     pub name: String,
     /// What it holds.
     pub kind: PayloadKind,
+    /// What a directory payload calls itself in its marker (`zip-files`,
+    /// `zip-pool`), so a pull or push can tell it from another layout. `None`
+    /// for a payload without a marker.
+    pub payload: Option<&'static str>,
 }
 
 impl PayloadShape {
@@ -49,6 +53,7 @@ impl PayloadShape {
         Self {
             name: name.into(),
             kind: PayloadKind::Plain,
+            payload: None,
         }
     }
 

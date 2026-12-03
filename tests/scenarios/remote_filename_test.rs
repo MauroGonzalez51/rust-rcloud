@@ -15,6 +15,7 @@ fn zip(exec: HookExecType) -> HookConfig {
         level: Some(6),
         exclude: None,
         layout: Default::default(),
+        shards: Default::default(),
     })
 }
 
@@ -143,6 +144,7 @@ fn files_layout_keeps_the_plain_name() {
         level: Some(6),
         exclude: None,
         layout: rcloud::ZipLayout::Files,
+        shards: Default::default(),
     });
 
     assert_eq!(compute_remote_filename(&[files], "world"), "world");
@@ -155,6 +157,7 @@ fn files_layout_is_detected_only_for_files() {
         level: None,
         exclude: None,
         layout: rcloud::ZipLayout::Files,
+        shards: Default::default(),
     });
 
     assert!(rcloud::engine::files_layout(&[files]));

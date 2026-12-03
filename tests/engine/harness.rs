@@ -10,7 +10,7 @@ use rcloud::engine::{
 };
 use rcloud::{
     AppConfig, EncryptionHookConfig, HookConfig, HookExecType, MetadataResolver, PathConfig,
-    PathConfigHooks, Registry, Remote, ZipHookConfig, ZipLayout,
+    PathConfigHooks, Registry, Remote, Shards, ZipHookConfig, ZipLayout,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -76,6 +76,18 @@ pub fn zip(exec: HookExecType, layout: ZipLayout) -> HookConfig {
         level: matches!(exec, HookExecType::Push).then_some(3),
         exclude: None,
         layout,
+        shards: Default::default(),
+    })
+}
+
+/// A Zip hook with the Pool layout and `shards`; `exclude` patterns apply to push.
+pub fn pool(exec: HookExecType, shards: Shards, exclude: &[&str]) -> HookConfig {
+    HookConfig::Zip(ZipHookConfig {
+        exec,
+        level: matches!(exec, HookExecType::Push).then_some(3),
+        exclude: (!exclude.is_empty()).then(|| exclude.iter().map(|p| p.to_string()).collect()),
+        layout: ZipLayout::Pool,
+        shards,
     })
 }
 

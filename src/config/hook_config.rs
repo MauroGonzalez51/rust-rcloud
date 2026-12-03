@@ -147,7 +147,10 @@ register_hooks! {
         enum_type: Hooks::Zip,
         modifies_name: true,
         share_config: true,
-        display: |cfg: &ZipHookConfig, f: &mut std::fmt::Formatter| write!(f, "Zip(level: {:?}, layout: {:?})", cfg.level, cfg.layout),
+        display: |cfg: &ZipHookConfig, f: &mut std::fmt::Formatter| match cfg.layout {
+            crate::hooks::prelude::ZipLayout::Pool => write!(f, "Zip(level: {:?}, layout: Pool, shards: {})", cfg.level, cfg.shards),
+            layout => write!(f, "Zip(level: {:?}, layout: {:?})", cfg.level, layout),
+        },
         push_desc: "Compress the file/folder before uploading",
         pull_desc: "Extract the file/folder after downloading",
     },
