@@ -111,6 +111,7 @@ rcloud remote ls --path-config <PATH_ID> # resolve the path from the registry
 ```bash
 rcloud path list
 rcloud path add --remote-id <ID> --local-path <PATH> --remote-path <PATH>
+rcloud path edit [--id <ID>]   # change local path, remote path and hooks (prefilled)
 rcloud path remove --id <ID>
 rcloud path metadata [--id <ID>] [--all]  # show the metadata stored on the remote copy
 ```

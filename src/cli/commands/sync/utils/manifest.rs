@@ -33,6 +33,12 @@ pub fn save(path_id: &str, files: &Files) {
     }
 }
 
+/// Forgets the snapshot, e.g. when the path now points somewhere else and the
+/// old one no longer describes what the remote holds. Best effort.
+pub fn remove(path_id: &str) {
+    let _ = std::fs::remove_file(file(path_id));
+}
+
 /// `None` when the path has not been synced since manifests existed.
 pub fn load(path_id: &str) -> Option<Files> {
     serde_json::from_slice(&std::fs::read(file(path_id)).ok()?).ok()

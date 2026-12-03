@@ -13,6 +13,11 @@ pub enum PathCommand {
         #[arg(long)]
         remote_path: Option<String>,
     },
+    /// Change a path's local path, remote path and hooks
+    Edit {
+        #[arg(long)]
+        id: Option<String>,
+    },
     Remove {
         #[arg(long)]
         id: Option<String>,

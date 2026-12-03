@@ -4,10 +4,9 @@ use crate::{
         context::CommandContext,
     },
     config::prelude::*,
-    log_debug, log_success, log_warn, utils,
+    log_debug, log_success, log_warn,
 };
 use anyhow::Context;
-use inquire::Confirm;
 
 #[derive(Clone)]
 pub struct LocalArgs<'a> {
@@ -47,52 +46,9 @@ pub fn path_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
             .context("failed to get local path")?,
     };
 
-    let local_path = match utils::expand_path(local_path) {
-        Ok(path) => path,
-        Err(_) => {
-            let expanded = shellexpand::tilde(local_path).to_string();
-
-            let create = Confirm::new("Local path does not exist. Create it?")
-                .with_default(true)
-                .prompt()
-                .context("failed to get confirmation")?;
-
-            if !create {
-                return Ok(());
-            }
-
-            let path = std::path::Path::new(&expanded);
-
-            let is_file =
-                path.extension().is_some() && !expanded.ends_with('/') && !expanded.ends_with('\\');
-
-            if is_file {
-                if let Some(parent) = path.parent() {
-                    std::fs::create_dir_all(parent).with_context(|| {
-                        format!(
-                            "failed to create parent directory for file: {}",
-                            path.display()
-                        )
-                    })?;
-                }
-
-                std::fs::File::create(path)
-                    .with_context(|| format!("failed to create file: {}", path.display()))?;
-            } else {
-                std::fs::create_dir_all(path)
-                    .with_context(|| format!("failed to create directory: {}", path.display()))?;
-            }
-
-            utils::expand_path(local_path).with_context(|| {
-                format!(
-                    "failed to expand local path after creating it: {:?}",
-                    local_path
-                )
-            })?
-        }
+    let Some(local_path) = path::resolve_local_path(local_path)? else {
+        return Ok(());
     };
-
-    let local_path = local_path.to_string_lossy().to_string();
 
     let remote_path = match context.local.remote_path {
         Some(value) => value,

@@ -26,6 +26,7 @@ use_handlers! {
         (remote, update),
         (remote, ls),
         (path, add),
+        (path, edit),
         (path, remove),
         (path, metadata),
         (sync, single),
@@ -120,6 +121,10 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                         local_path,
                         remote_path,
                     }))?;
+                }
+
+                commands::path::command::PathCommand::Edit { id } => {
+                    path_edit(context.with_args(PathEditArgs { path_id: id }))?;
                 }
 
                 commands::path::command::PathCommand::Remove { id } => {
