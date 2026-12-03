@@ -1,6 +1,7 @@
 pub mod app;
 pub mod hook_config;
-pub mod path_config;
 pub mod prelude;
-pub mod registry;
-pub mod remote;
+pub mod store;
+
+// The entries live in `store`; their old paths keep working.
+pub use store::{path_config, registry, remote};

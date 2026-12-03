@@ -42,7 +42,7 @@ pub struct PushOptions<'a> {
 /// 2. Run the push hooks in order over a [`HookContext`], transforming the
 ///    content (compress, encrypt, back up, ...).
 /// 3. Rename the processed output to the hook-adjusted remote filename
-///    (see [`compute_remote_filename`](super::compute_remote_filename())).
+///    (see [`compute_remote_filename`](crate::engine::compute_remote_filename())).
 /// 4. Upload via `rclone` and, on success, persist the new hash in the registry.
 ///
 /// # Errors

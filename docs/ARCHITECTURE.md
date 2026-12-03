@@ -18,20 +18,22 @@ src/
 │   ├── context.rs     # CommandContext<L> shared state (carries EngineDeps)
 │   ├── macros.rs      # handler-import and context-construction macros
 │   └── commands/      # remote / path / sync / registry / configure handlers
-├── prompts/           # every inquire interaction: adapters for ports + pickers
-│   ├── password.rs    # InteractivePasswordProvider
-│   ├── metadata.rs    # PromptMetadataResolver
-│   ├── hook_builder.rs, hook_configs/   # interactive setup of each hook's config
-│   ├── hooks.rs, path.rs, remote.rs, select.rs, tags.rs   # pickers
+├── prompts/           # every inquire interaction
+│   ├── adapters/      # InteractivePasswordProvider, PromptMetadataResolver (ports)
+│   ├── pickers/       # path.rs, remote.rs, select.rs, tags.rs
+│   ├── hooks/         # declare.rs (choose hooks), builder.rs, configs/ (setup of each hook)
 │   └── cancel.rs      # is_cancelled
 ├── engine/            # push, pull, state on the remote; no UI dependency
-│   ├── push.rs, pull.rs
-│   ├── state.rs       # rcloud state (hash, user metadata) via the shape's location
-│   ├── marker.rs      # the .rcloud.json marker of a per-file payload
-│   ├── location.rs    # RemoteLocation: where a payload lives on the remote
-│   ├── compute_remote_filename.rs  # naming functions over the payload shape
-│   ├── manifest.rs, options.rs, fs_operations.rs, metadata.rs, remote.rs
-│   ├── check_hooks.rs, execute_hooks.rs
+│   ├── sync/          # push.rs, pull.rs, options.rs, check_hooks.rs, execute_hooks.rs
+│   ├── remote/        # where a payload lives, its name, the state kept there
+│   │   ├── location.rs  # RemoteLocation
+│   │   ├── state.rs     # rcloud state (hash, user metadata) via the shape's location
+│   │   ├── marker.rs    # the .rcloud.json marker of a per-file payload
+│   │   ├── naming.rs    # compute_remote_filename and friends, over the payload shape
+│   │   └── lookup.rs    # remote lookup and feature detection
+│   ├── local/         # manifest.rs, diff.rs, fs_operations.rs
+│   ├── status.rs      # PathStatus: what a path needs
+│   ├── metadata.rs    # --metadata parsing and user metadata keys
 │   └── deps.rs        # EngineDeps: runner, password, metadata resolver, storage dir
 ├── hooks/             # Hook trait impls and what they declare
 │   ├── shape.rs       # PayloadShape, PayloadKind, StateLocation
@@ -45,10 +47,8 @@ src/
 ├── rclone/            # ProcessRcloneRunner: the production RcloneRunner
 ├── config/            # persisted state and config types
 │   ├── app.rs         # AppConfig (rcloud.toml)
-│   ├── registry.rs    # Registry (registry.json)
-│   ├── remote.rs      # Remote
-│   ├── path_config.rs # PathConfig, PathConfigHooks
-│   └── hook_config.rs # Hook trait, Hooks, HookExecType, register_hooks!
+│   ├── hook_config.rs # Hook trait, Hooks, HookExecType, register_hooks!
+│   └── store/         # registry.rs (registry.json), remote.rs, path_config.rs
 ├── tui/               # ratatui/crossterm interactive UI
 └── utils/             # hashing, directories, path expansion, logging
 ```
@@ -197,7 +197,7 @@ config/runtime structs. Built-in hooks:
 
 With layout Files the remote state (`rcloud-hash`, `rcloud-user-*`) is kept in a
 `.rcloud.json` marker inside the remote directory instead of on every object
-(see `src/engine/marker.rs`), because push only refreshes the files it uploads.
+(see `src/engine/remote/marker.rs`), because push only refreshes the files it uploads.
 
 See [`HOOKS.md`](HOOKS.md) for how to add one.
 
