@@ -21,9 +21,18 @@
 
 pub mod cli;
 pub mod config;
+pub mod engine;
 pub mod hooks;
+pub mod ports;
+pub mod prompts;
+pub mod rclone;
 pub mod tui;
 pub mod utils;
 
 pub use config::prelude::*;
 pub use hooks::prelude::*;
+pub use ports::{MetadataResolver, PasswordProvider, RcloneRunner};
+pub use prompts::{
+    HookBuilder, HookBuilderSharedConfigTrait, HookBuilderTrait, InteractivePasswordProvider,
+};
+pub use rclone::ProcessRcloneRunner;

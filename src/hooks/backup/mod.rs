@@ -1,5 +1,4 @@
 pub mod backup_hook;
-pub mod config;
 pub mod hook;
 mod utils;
 

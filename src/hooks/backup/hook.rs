@@ -4,11 +4,10 @@ use crate::{
     hooks::prelude::HookContext,
     log_info,
 };
-use inquire_derive::Selectable;
 use serde::{Deserialize, Serialize};
 
 /// Where a backup replica is stored.
-#[derive(Debug, Clone, Serialize, Deserialize, Copy, Selectable, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq)]
 pub enum BackupType {
     /// Replica kept on the local filesystem.
     Local,
@@ -44,7 +43,7 @@ impl Hook for BackupHook {
     /// acquired ahead of time — its rclone calls (`list` -> `purge` ->
     /// `copy_to`) are interleaved with the work and depend on intermediate
     /// results. So `transform` here is impure by design, driving the injected
-    /// [`RcloneRunner`](crate::hooks::prelude::RcloneRunner) from
+    /// [`RcloneRunner`](crate::ports::RcloneRunner) from
     /// `ctx.dependencies`. It stays testable via a mock runner rather than by
     /// being pure.
     type Acquired = ();

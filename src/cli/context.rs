@@ -1,6 +1,7 @@
 use crate::{
     cli::parser::GlobalParameters,
     config::prelude::{AppConfig, Registry},
+    engine::EngineDeps,
 };
 use std::sync::{Arc, Mutex};
 
@@ -19,17 +20,26 @@ pub struct CommandContext<L = ()> {
     pub config: std::sync::Arc<AppConfig>,
     /// Shared, lock-guarded registry.
     pub registry: std::sync::Arc<Mutex<Registry>>,
+    /// Collaborators the engine needs, built once in `cli::run`.
+    pub deps: Arc<EngineDeps>,
     /// Command-specific arguments.
     pub local: L,
 }
 
 impl<L: Clone> CommandContext<L> {
     /// Builds a context, wrapping the owned pieces in `Arc`/`Mutex`.
-    pub fn new(config: AppConfig, global: GlobalParameters, registry: Registry, local: L) -> Self {
+    pub fn new(
+        config: AppConfig,
+        global: GlobalParameters,
+        registry: Registry,
+        deps: EngineDeps,
+        local: L,
+    ) -> Self {
         Self {
             config: Arc::new(config),
             global: Arc::new(global),
             registry: Arc::new(Mutex::new(registry)),
+            deps: Arc::new(deps),
             local,
         }
     }
@@ -41,6 +51,7 @@ impl<L: Clone> CommandContext<L> {
             config: Arc::clone(&self.config),
             global: Arc::clone(&self.global),
             registry: Arc::clone(&self.registry),
+            deps: Arc::clone(&self.deps),
             local: args.clone(),
         }
     }
@@ -60,26 +71,42 @@ impl<L: Clone> From<CommandContext<L>> for Arc<Mutex<Registry>> {
     }
 }
 
-impl From<(AppConfig, GlobalParameters, Registry)> for CommandContext<()> {
-    fn from((config, global, registry): (AppConfig, GlobalParameters, Registry)) -> Self {
-        Self::new(config, global, registry, ())
-    }
-}
+type Shared = (
+    Arc<AppConfig>,
+    Arc<GlobalParameters>,
+    Arc<Mutex<Registry>>,
+    Arc<EngineDeps>,
+);
 
-impl<L: Clone> From<(AppConfig, GlobalParameters, Registry, L)> for CommandContext<L> {
-    fn from((config, global, registry, local): (AppConfig, GlobalParameters, Registry, L)) -> Self {
-        Self::new(config, global, registry, local)
-    }
-}
-
-impl From<(Arc<AppConfig>, Arc<GlobalParameters>, Arc<Mutex<Registry>>)> for CommandContext<()> {
+impl From<(AppConfig, GlobalParameters, Registry, EngineDeps)> for CommandContext<()> {
     fn from(
-        (config, global, registry): (Arc<AppConfig>, Arc<GlobalParameters>, Arc<Mutex<Registry>>),
+        (config, global, registry, deps): (AppConfig, GlobalParameters, Registry, EngineDeps),
     ) -> Self {
+        Self::new(config, global, registry, deps, ())
+    }
+}
+
+impl<L: Clone> From<(AppConfig, GlobalParameters, Registry, EngineDeps, L)> for CommandContext<L> {
+    fn from(
+        (config, global, registry, deps, local): (
+            AppConfig,
+            GlobalParameters,
+            Registry,
+            EngineDeps,
+            L,
+        ),
+    ) -> Self {
+        Self::new(config, global, registry, deps, local)
+    }
+}
+
+impl From<Shared> for CommandContext<()> {
+    fn from((config, global, registry, deps): Shared) -> Self {
         Self {
             config,
             global,
             registry,
+            deps,
             local: (),
         }
     }
@@ -90,14 +117,16 @@ impl<L: Clone>
         Arc<AppConfig>,
         Arc<GlobalParameters>,
         Arc<Mutex<Registry>>,
+        Arc<EngineDeps>,
         L,
     )> for CommandContext<L>
 {
     fn from(
-        (config, global, registry, local): (
+        (config, global, registry, deps, local): (
             Arc<AppConfig>,
             Arc<GlobalParameters>,
             Arc<Mutex<Registry>>,
+            Arc<EngineDeps>,
             L,
         ),
     ) -> Self {
@@ -105,6 +134,7 @@ impl<L: Clone>
             config,
             global,
             registry,
+            deps,
             local,
         }
     }

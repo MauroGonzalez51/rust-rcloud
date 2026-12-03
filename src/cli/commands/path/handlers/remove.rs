@@ -1,7 +1,5 @@
-use crate::{
-    cli::{commands::path::utils::path, context::CommandContext},
-    log_info, log_success, log_warn,
-};
+use crate::prompts::path;
+use crate::{cli::context::CommandContext, log_info, log_success, log_warn};
 use anyhow::Context;
 
 #[derive(Clone)]

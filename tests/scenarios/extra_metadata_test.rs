@@ -1,6 +1,6 @@
 //! Tests for the `--metadata KEY=VALUE` command-line parsing.
 
-use rcloud::cli::commands::sync::utils::{ensure_unique, parse_entry};
+use rcloud::engine::{ensure_unique, parse_entry};
 
 #[test]
 fn parses_key_and_value() {

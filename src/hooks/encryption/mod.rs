@@ -1,4 +1,3 @@
-pub mod config;
 mod crypto;
 pub mod encryption_hook;
 pub mod hook;

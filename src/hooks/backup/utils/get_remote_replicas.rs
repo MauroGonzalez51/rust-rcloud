@@ -1,10 +1,8 @@
 use crate::{
     config::prelude::Remote,
-    hooks::{
-        backup::{backup_hook::BackupHookReplica, utils},
-        prelude::RcloneRunner,
-    },
+    hooks::backup::{backup_hook::BackupHookReplica, utils},
     log_debug,
+    ports::RcloneRunner,
 };
 use anyhow::Context;
 

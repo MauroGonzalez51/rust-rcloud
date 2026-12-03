@@ -1,9 +1,5 @@
-use crate::{
-    cli::{commands::remote::utils::remote, context::CommandContext},
-    config::prelude::*,
-    hooks::prelude::HookDependencies,
-    log_success, log_warn,
-};
+use crate::engine;
+use crate::{cli::context::CommandContext, config::prelude::*, log_success, log_warn};
 use anyhow::Context;
 use uuid::Uuid;
 
@@ -34,7 +30,7 @@ impl std::fmt::Display for RemoteOption {
 }
 
 pub fn remote_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
-    let rclone = HookDependencies::production(&context.global.rclone).rclone;
+    let rclone = std::sync::Arc::clone(&context.deps.runner);
 
     let registered: Vec<String> = context
         .with_registry()?
@@ -73,7 +69,7 @@ pub fn remote_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     }
 
     let (detected_provider, supported_features) =
-        remote::Utils::detect(rclone.as_ref(), &remote_name)?;
+        engine::remote::Utils::detect(rclone.as_ref(), &remote_name)?;
 
     let provider = context.local.provider.clone().unwrap_or(detected_provider);
 

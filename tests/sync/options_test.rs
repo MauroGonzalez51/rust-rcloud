@@ -4,7 +4,7 @@
 //! hash and the `--force` flag; `clean` optionally clears the local
 //! destination before a pull.
 
-use rcloud::cli::commands::sync::utils::{ForceResult, clean, force};
+use rcloud::engine::{ForceResult, clean, force};
 use rcloud::{HookExecType, PathConfig, PathConfigHooks};
 use std::fs;
 

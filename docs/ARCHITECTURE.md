@@ -12,29 +12,85 @@ transformation.
 src/
 ├── main.rs            # binary entry point -> cli::run::run
 ├── lib.rs             # library root and re-exports
-├── cli/               # argument parsing, command dispatch, handlers
+├── cli/               # clap parsing, command wiring, output; the composition root
 │   ├── parser.rs      # clap definitions (Cli, Commands, GlobalParameters)
-│   ├── run.rs         # top-level dispatch
-│   ├── context.rs     # CommandContext<L> shared state
+│   ├── run.rs         # top-level dispatch and production_deps (the composition root)
+│   ├── context.rs     # CommandContext<L> shared state (carries EngineDeps)
 │   ├── macros.rs      # handler-import and context-construction macros
-│   └── commands/      # remote / path / sync / configure handlers
+│   └── commands/      # remote / path / sync / registry / configure handlers
+├── prompts/           # every inquire interaction: adapters for ports + pickers
+│   ├── password.rs    # InteractivePasswordProvider
+│   ├── metadata.rs    # PromptMetadataResolver
+│   ├── hook_builder.rs, hook_configs/   # interactive setup of each hook's config
+│   ├── hooks.rs, path.rs, remote.rs, select.rs, tags.rs   # pickers
+│   └── cancel.rs      # is_cancelled
+├── engine/            # push, pull, state on the remote; no UI dependency
+│   ├── push.rs, pull.rs
+│   ├── state.rs       # rcloud state (hash, user metadata) via the shape's location
+│   ├── marker.rs      # the .rcloud.json marker of a per-file payload
+│   ├── location.rs    # RemoteLocation: where a payload lives on the remote
+│   ├── compute_remote_filename.rs  # naming functions over the payload shape
+│   ├── manifest.rs, options.rs, fs_operations.rs, metadata.rs, remote.rs
+│   ├── check_hooks.rs, execute_hooks.rs
+│   └── deps.rs        # EngineDeps: runner, password, metadata resolver, storage dir
+├── hooks/             # Hook trait impls and what they declare
+│   ├── shape.rs       # PayloadShape, PayloadKind, StateLocation
+│   ├── dependencies.rs# HookDependencies
+│   ├── macros.rs      # register_hooks!, define_hook!
+│   ├── hook_context.rs# HookContext, HookContextMetadata
+│   ├── zip/           # Zstd compression (archive.rs, files.rs, tests.rs)
+│   ├── encryption/    # AES-256-GCM
+│   └── backup/        # rotated replicas
+├── ports/             # RcloneRunner, PasswordProvider, MetadataResolver
+├── rclone/            # ProcessRcloneRunner: the production RcloneRunner
 ├── config/            # persisted state and config types
 │   ├── app.rs         # AppConfig (rcloud.toml)
 │   ├── registry.rs    # Registry (registry.json)
 │   ├── remote.rs      # Remote
 │   ├── path_config.rs # PathConfig, PathConfigHooks
-│   ├── hook_config.rs # Hook trait, Hooks, HookExecType, register_hooks!
-│   └── tags.rs        # tag selection prompt
-├── hooks/             # Hook trait impls
-│   ├── macros.rs      # register_hooks!, define_hook!
-│   ├── hook_context.rs# HookContext, HookContextMetadata
-│   ├── hook_builder.rs# HookBuilder, builder traits
-│   ├── zip/           # Zstd compression (archive.rs, files.rs, tests.rs)
-│   ├── encryption/    # AES-256-GCM
-│   └── backup/        # rotated replicas
+│   └── hook_config.rs # Hook trait, Hooks, HookExecType, register_hooks!
 ├── tui/               # ratatui/crossterm interactive UI
 └── utils/             # hashing, directories, path expansion, logging
 ```
+
+### Layers and the dependency rule
+
+```
+cli ──► prompts ──► engine ──► hooks ──► ports
+ │         │           │         ▲          ▲
+ │         │           └────► config        │
+ └─────────┴──────────────► rclone ─────────┘   (rclone implements ports)
+tui ─► same as cli
+```
+
+| Layer     | Holds                                                        | May depend on                    |
+| --------- | ------------------------------------------------------------ | -------------------------------- |
+| `ports`   | `RcloneRunner`, `PasswordProvider`, `MetadataResolver`       | `std`, `anyhow`                  |
+| `hooks`   | Zip, Encryption, Backup, `Hook`, `HookContext`, `PayloadShape` | `ports`, `config`              |
+| `config`  | registry, remotes, path config, app config                   | `std`, serde                     |
+| `engine`  | push, pull, state, marker, manifest, remote location         | `hooks`, `config`, `ports`       |
+| `rclone`  | `ProcessRcloneRunner`                                        | `ports`                          |
+| `prompts` | inquire adapters and pickers                                 | `engine`, `ports`, `config`, `hooks` |
+| `cli`     | clap, command wiring, output formatting, composition root    | everything                       |
+
+`engine` and `ports` never import `clap`, `inquire`, `console`, `crossterm`,
+`ratatui`, `crate::cli`, `crate::prompts` or `crate::tui`. The architecture test
+(`tests/architecture/main.rs`) fails with the offending file and line when one
+does. `utils` (logger, hashing, directories) is shared by every layer.
+
+### Where a new feature goes
+
+- **A new thing the engine needs from outside** (another tool to run, another
+  question to ask): a trait in `ports`, an adapter in `rclone` or `prompts`, a
+  field on `EngineDeps`, built in `cli::run::production_deps`. A test double goes
+  in `tests/support`.
+- **A new kind of payload on the remote**: a hook that declares it through
+  `Hook::shape` (see [`HOOKS.md`](HOOKS.md)). The engine reads the shape and does
+  not change.
+- **A new way to show or ask**: `cli` or `tui` for output, `prompts` for
+  questions. They call the engine with data and format what it returns.
+- **New sync behavior** (a step in push or pull): `engine`, tested with
+  `MockRcloneRunner` and a fixed metadata resolver (see `tests/engine`).
 
 ## Configuration and state
 
@@ -67,6 +123,7 @@ main -> cli::run::run
           ├── parse args (clap)
           ├── init logger
           ├── load AppConfig + Registry
+          ├── build EngineDeps (the composition root)
           ├── build CommandContext
           └── dispatch:
                ├── subcommand -> handler (remote/path/sync/configure/completion)
@@ -80,13 +137,22 @@ command-specific arguments. `with_args` attaches typed arguments;
 `command_context!` macros cut boilerplate around importing handlers and building
 contexts.
 
+### Composition root
+
+`cli::run::run` is the only place that builds the production collaborators:
+`production_deps(rclone_path, storage_dir)` (in `src/cli/run.rs`) builds an
+`EngineDeps` (`src/engine/deps.rs`) holding the `rclone` runner, the password provider, the metadata resolver and the
+directory where manifests live. It travels in `CommandContext::deps`. Handlers
+pass it down to `push`, `pull`, `status` and `path metadata`; none of them
+builds its own, so tests hand the engine doubles and a temporary directory.
+
 The TUI (`tui/`) presents the same operations as a navigable tree menu and,
 when an action is selected, drops out of the alternate screen and calls the very
 same handlers the CLI uses.
 
 ## Sync engine
 
-Both directions live in `src/cli/commands/sync/utils/`. The unit of work is a
+Both directions live in `src/engine/`. The unit of work is a
 single `PathConfig`; `sync` (no subcommand) simply filters paths by tag and loops
 `sync_single` over each.
 
@@ -131,7 +197,7 @@ config/runtime structs. Built-in hooks:
 
 With layout Files the remote state (`rcloud-hash`, `rcloud-user-*`) is kept in a
 `.rcloud.json` marker inside the remote directory instead of on every object
-(see `sync/utils/marker.rs`), because push only refreshes the files it uploads.
+(see `src/engine/marker.rs`), because push only refreshes the files it uploads.
 
 See [`HOOKS.md`](HOOKS.md) for how to add one.
 

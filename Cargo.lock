@@ -942,17 +942,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "inquire-derive"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "807533895ea669bc861ac63c56fb6cff6e4ed049dff1550c39298c9864ffa561"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn",
-]
-
-[[package]]
 name = "instability"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1403,7 +1392,6 @@ dependencies = [
  "fs_extra",
  "globset",
  "inquire",
- "inquire-derive",
  "paste",
  "predicates",
  "rand",

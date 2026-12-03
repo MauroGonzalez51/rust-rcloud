@@ -1,10 +1,12 @@
+use crate::prompts::select;
 use crate::{
-    cli::{
-        commands::sync::utils::{self, manifest},
-        context::CommandContext,
+    cli::context::CommandContext,
+    engine::{
+        diff::{Change, diff},
+        manifest,
     },
     log_warn,
-    utils::hash::{Files, Hash},
+    utils::hash::Hash,
 };
 use console::Style;
 use rayon::prelude::*;
@@ -15,43 +17,11 @@ pub struct LocalArgs<'a> {
     pub tags: &'a [String],
 }
 
-#[derive(Debug, PartialEq)]
-enum Change<'a> {
-    Added(&'a str),
-    Modified(&'a str),
-    Deleted(&'a str),
-}
-
-/// Both maps are sorted, so the output is too.
-fn diff<'a>(old: &'a Files, new: &'a Files) -> Vec<Change<'a>> {
-    let mut changes = Vec::new();
-
-    for (file, hash) in new {
-        match old.get(file) {
-            None => changes.push(Change::Added(file)),
-            Some(previous) if previous != hash => changes.push(Change::Modified(file)),
-            Some(_) => {}
-        }
-    }
-
-    changes.extend(
-        old.keys()
-            .filter(|file| !new.contains_key(*file))
-            .map(|file| Change::Deleted(file)),
-    );
-
-    changes.sort_by_key(|change| match change {
-        Change::Added(f) | Change::Modified(f) | Change::Deleted(f) => *f,
-    });
-
-    changes
-}
-
 pub fn sync_diff(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     let paths = {
         let registry = context.with_registry()?;
 
-        let ids = utils::resolve_paths(
+        let ids = select::resolve_paths(
             &registry,
             context.local.path_ids,
             context.local.tags,
@@ -94,7 +64,7 @@ pub fn sync_diff(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
             }
         };
 
-        let Some(old) = manifest::load(&path.id) else {
+        let Some(old) = manifest::load(&context.deps.storage_dir, &path.id) else {
             println!(
                 "  {}",
                 dim.apply_to("no baseline: sync this path once to record one")
@@ -120,37 +90,4 @@ pub fn sync_diff(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     }
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn files(entries: &[(&str, &str)]) -> Files {
-        entries
-            .iter()
-            .map(|(f, h)| (f.to_string(), h.to_string()))
-            .collect()
-    }
-
-    #[test]
-    fn reports_added_modified_deleted() {
-        let old = files(&[("a", "1"), ("b", "1"), ("c", "1")]);
-        let new = files(&[("a", "1"), ("b", "2"), ("d", "1")]);
-
-        assert_eq!(
-            diff(&old, &new),
-            vec![
-                Change::Modified("b"),
-                Change::Deleted("c"),
-                Change::Added("d")
-            ]
-        );
-    }
-
-    #[test]
-    fn identical_is_empty() {
-        let f = files(&[("a", "1")]);
-        assert!(diff(&f, &f).is_empty());
-    }
 }

@@ -6,7 +6,7 @@
 //! two disagree, pull "can't find" the file — the bug we most want to pin down.
 
 use rcloud::HookExecType;
-use rcloud::cli::commands::sync::utils::{compute_remote_filename, resolve_remote_filename};
+use rcloud::engine::{compute_remote_filename, resolve_remote_filename};
 use rcloud::{BackupHookConfig, BackupType, EncryptionHookConfig, HookConfig, ZipHookConfig};
 
 fn zip(exec: HookExecType) -> HookConfig {
@@ -157,8 +157,6 @@ fn files_layout_is_detected_only_for_files() {
         layout: rcloud::ZipLayout::Files,
     });
 
-    assert!(rcloud::cli::commands::sync::utils::files_layout(&[files]));
-    assert!(!rcloud::cli::commands::sync::utils::files_layout(&[zip(
-        HookExecType::Pull
-    )]));
+    assert!(rcloud::engine::files_layout(&[files]));
+    assert!(!rcloud::engine::files_layout(&[zip(HookExecType::Pull)]));
 }

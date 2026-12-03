@@ -1,8 +1,6 @@
+use crate::prompts::select;
 use crate::{
-    cli::{
-        commands::sync::{handlers::single, utils},
-        context::CommandContext,
-    },
+    cli::{commands::sync::handlers::single, context::CommandContext},
     config::prelude::HookExecType,
     log_error, log_info, log_success, log_warn,
 };
@@ -30,7 +28,7 @@ impl<'a> Default for LocalArgs<'a> {
 }
 
 pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
-    let matching_paths_ids = utils::resolve_paths(
+    let matching_paths_ids = select::resolve_paths(
         &*context.with_registry()?,
         context.local.path_ids,
         context.local.tags,

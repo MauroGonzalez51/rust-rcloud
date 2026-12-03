@@ -1,7 +1,7 @@
 use crate::{
     config::prelude::{AppConfig, Hook},
     define_hook,
-    hooks::prelude::HookContext,
+    hooks::prelude::{HookContext, PayloadKind, PayloadShape},
 };
 use anyhow::Context;
 
@@ -42,5 +42,25 @@ impl Hook for EncryptionHook {
             .with_context(|| format!("failed to process path: {}", ctx.path.display()))?;
 
         Ok(ctx.with_path(path))
+    }
+
+    /// Appends `.enc` to the name. A tree stays a tree with `.enc` added to
+    /// each object; anything else becomes one encrypted object.
+    fn shape(&self, shape: PayloadShape) -> PayloadShape {
+        let kind = match shape.kind {
+            PayloadKind::Tree {
+                object_suffix,
+                state,
+            } => PayloadKind::Tree {
+                object_suffix: format!("{object_suffix}.enc"),
+                state,
+            },
+            _ => PayloadKind::Object,
+        };
+
+        PayloadShape {
+            name: format!("{}.enc", shape.name),
+            kind,
+        }
     }
 }

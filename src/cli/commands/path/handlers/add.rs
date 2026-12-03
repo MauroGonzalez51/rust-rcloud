@@ -1,11 +1,5 @@
-use crate::{
-    cli::{
-        commands::path::utils::{hooks, path, tags},
-        context::CommandContext,
-    },
-    config::prelude::*,
-    log_debug, log_success, log_warn,
-};
+use crate::prompts::{TagOption, hooks, path};
+use crate::{cli::context::CommandContext, config::prelude::*, log_debug, log_success, log_warn};
 use anyhow::Context;
 
 #[derive(Clone)]
@@ -67,7 +61,7 @@ pub fn path_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let (push, pull) = hooks::declare_hooks().context("failed to get hooks")?;
 
-    let tags = tags::declare_tags(std::sync::Arc::clone(&context.registry))
+    let tags = TagOption::declare(std::sync::Arc::clone(&context.registry))
         .context("failed to get tags")?;
 
     let path_config = PathConfig {

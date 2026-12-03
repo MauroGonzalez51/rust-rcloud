@@ -1,7 +1,6 @@
 use crate::{
-    config::prelude::Remote,
-    hooks::{backup::backup_hook::BackupHookReplica, prelude::RcloneRunner},
-    log_debug,
+    config::prelude::Remote, hooks::backup::backup_hook::BackupHookReplica, log_debug,
+    ports::RcloneRunner,
 };
 
 pub fn rotate_remote_replicas(

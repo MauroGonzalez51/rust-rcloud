@@ -1,6 +1,7 @@
 use crate::{
     cli::context::CommandContext,
     log_debug, log_warn,
+    prompts::is_cancelled,
     tui::{
         commands::{RootMenu, RootMenuVariant},
         execute,
@@ -9,7 +10,7 @@ use crate::{
         view,
         widgets::tree_menu::TreeMenu,
     },
-    utils::{is_cancelled, logger},
+    utils::logger,
 };
 use crossterm::{event, execute, terminal};
 use ratatui::prelude::{CrosstermBackend, Terminal};

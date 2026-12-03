@@ -1,6 +1,6 @@
 //! Tests for the shared push/pull filesystem helpers.
 
-use rcloud::cli::commands::sync::utils::{find_downloaded, rename_within, restore_to};
+use rcloud::engine::{find_downloaded, rename_within, restore_to};
 use std::fs;
 
 // --- find_downloaded -------------------------------------------------------

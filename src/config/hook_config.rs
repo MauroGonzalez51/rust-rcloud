@@ -1,13 +1,12 @@
 use crate::{
     config::prelude::AppConfig,
     hooks::prelude::{
-        BackupHook, BackupHookConfig, EncryptionHook, EncryptionHookConfig, HookContext, ZipHook,
-        ZipHookConfig,
+        BackupHook, BackupHookConfig, EncryptionHook, EncryptionHookConfig, HookContext,
+        PayloadShape, ZipHook, ZipHookConfig,
     },
     register_hooks,
 };
 use clap::ValueEnum;
-use inquire_derive::Selectable;
 use serde::{Deserialize, Serialize};
 
 /// A single transformation applied to a path during a sync operation.
@@ -70,6 +69,17 @@ pub trait Hook: std::fmt::Debug + Send + Sync {
         acquired: Self::Acquired,
     ) -> anyhow::Result<HookContext>;
 
+    /// How this hook changes what ends up on the remote: the name, whether the
+    /// payload is one object or a tree of per-file objects, and where rcloud
+    /// keeps its state. The default leaves the shape as it is, which is right
+    /// for a hook that only copies or inspects (Backup).
+    ///
+    /// Pure: it must not touch the outside world. The engine reads the folded
+    /// result and never matches on a hook kind.
+    fn shape(&self, shape: PayloadShape) -> PayloadShape {
+        shape
+    }
+
     /// Composes [`acquire`](Hook::acquire) then [`transform`](Hook::transform).
     /// Not normally overridden.
     fn process(&self, ctx: HookContext, cfg: &AppConfig) -> anyhow::Result<HookContext> {
@@ -84,7 +94,7 @@ pub trait Hook: std::fmt::Debug + Send + Sync {
 /// hook to configure. The associated config/hook types and metadata (filename
 /// impact, descriptions, shared-config support) are wired up by the
 /// [`crate::register_hooks!`] macro.
-#[derive(Debug, Clone, Copy, Selectable, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Hooks {
     /// Compress with Zstd into a single archive.
     Zip,
@@ -113,7 +123,7 @@ impl std::fmt::Display for Hooks {
 ///
 /// `Push` transforms local content on its way up to the remote; `Pull`
 /// reverses the transformation on content coming back down.
-#[derive(Debug, Clone, Serialize, Deserialize, Copy, Selectable, PartialEq, ValueEnum)]
+#[derive(Debug, Clone, Serialize, Deserialize, Copy, PartialEq, ValueEnum)]
 pub enum HookExecType {
     /// Local -> remote (upload).
     Push,

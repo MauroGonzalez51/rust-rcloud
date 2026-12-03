@@ -5,7 +5,21 @@
 //! shell out to `rclone`) without a terminal or a real `rclone` binary.
 
 use rcloud::{HookDependencies, PasswordProvider, RcloneRunner};
+use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
+
+/// One `transfer` call, with what the source held at that moment (a directory
+/// source may be a temp dir the engine reuses or removes afterwards).
+#[derive(Debug, Clone)]
+pub struct Transfer {
+    pub src: String,
+    pub dst: String,
+    pub metadata: Vec<(String, String)>,
+    pub overwrite: bool,
+    /// Files under a directory source, relative path -> bytes. Empty for a file.
+    pub snapshot: BTreeMap<String, Vec<u8>>,
+}
 
 /// Records every rclone call and returns canned results.
 #[derive(Default)]
@@ -22,6 +36,13 @@ pub struct MockRcloneRunner {
     pub features_result: std::collections::BTreeSet<String>,
     /// Bytes returned by `read_file`.
     pub file_result: Option<Vec<u8>>,
+    /// Files a `transfer` writes into a local destination directory, as a
+    /// download would: relative path -> bytes. Nothing is written when empty.
+    pub download_files: Vec<(String, Vec<u8>)>,
+    /// `transfer` calls, in order.
+    pub transfers: Mutex<Vec<Transfer>>,
+    /// Any rclone call panics: for tests proving a code path never reaches it.
+    pub forbidden: bool,
 }
 
 impl MockRcloneRunner {
@@ -33,7 +54,35 @@ impl MockRcloneRunner {
             metadata_result: None,
             features_result: Default::default(),
             file_result: None,
+            download_files: Vec::new(),
+            transfers: Mutex::new(Vec::new()),
+            forbidden: false,
         }
+    }
+
+    /// A runner whose every call panics.
+    pub fn forbidden() -> Self {
+        Self {
+            forbidden: true,
+            ..Self::new()
+        }
+    }
+
+    fn assert_allowed(&self, method: &str) {
+        assert!(
+            !self.forbidden,
+            "rclone `{method}` called, but it is forbidden here"
+        );
+    }
+
+    pub fn with_download(mut self, files: Vec<(&str, Vec<u8>)>) -> Self {
+        self.download_files = files.into_iter().map(|(n, b)| (n.to_string(), b)).collect();
+        self
+    }
+
+    /// Snapshot of the `transfer` calls.
+    pub fn transfers(&self) -> Vec<Transfer> {
+        self.transfers.lock().unwrap().clone()
     }
 
     pub fn with_list(mut self, lines: Vec<String>) -> Self {
@@ -65,12 +114,47 @@ impl RcloneRunner for MockRcloneRunner {
         src: &str,
         dst: &str,
         metadata: &[(&str, &str)],
-        _overwrite: bool,
+        overwrite: bool,
     ) -> anyhow::Result<std::process::ExitStatus> {
+        self.assert_allowed("transfer");
         self.record(&["transfer", src, dst]);
 
         for (key, value) in metadata {
             self.record(&["transfer_metadata", key, value]);
+        }
+
+        let mut snapshot = BTreeMap::new();
+        if Path::new(src).is_dir() {
+            for entry in walkdir::WalkDir::new(src)
+                .into_iter()
+                .filter_map(Result::ok)
+                .filter(|e| e.file_type().is_file())
+            {
+                let relative = entry.path().strip_prefix(src).unwrap();
+                snapshot.insert(
+                    relative.to_string_lossy().into_owned(),
+                    std::fs::read(entry.path())?,
+                );
+            }
+        }
+
+        self.transfers.lock().unwrap().push(Transfer {
+            src: src.to_string(),
+            dst: dst.to_string(),
+            metadata: metadata
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            overwrite,
+            snapshot,
+        });
+
+        if !self.download_files.is_empty() && Path::new(dst).is_dir() {
+            for (name, bytes) in &self.download_files {
+                let target = Path::new(dst).join(name);
+                std::fs::create_dir_all(target.parent().unwrap())?;
+                std::fs::write(target, bytes)?;
+            }
         }
 
         Ok(success_status())
@@ -80,41 +164,49 @@ impl RcloneRunner for MockRcloneRunner {
         &self,
         remote_path: &str,
     ) -> anyhow::Result<Option<std::collections::BTreeMap<String, String>>> {
+        self.assert_allowed("metadata");
         self.record(&["metadata", remote_path]);
         Ok(self.metadata_result.clone())
     }
 
     fn list_remotes(&self) -> anyhow::Result<Vec<(String, String)>> {
+        self.assert_allowed("list_remotes");
         self.record(&["list_remotes"]);
         Ok(Vec::new())
     }
 
     fn features(&self, remote_name: &str) -> anyhow::Result<std::collections::BTreeSet<String>> {
+        self.assert_allowed("features");
         self.record(&["features", remote_name]);
         Ok(self.features_result.clone())
     }
 
     fn copy_to(&self, src: &str, dst: &str) -> anyhow::Result<bool> {
+        self.assert_allowed("copy_to");
         self.record(&["copy_to", src, dst]);
         Ok(self.copy_to_result)
     }
 
     fn list(&self, remote_path: &str) -> anyhow::Result<Vec<String>> {
+        self.assert_allowed("list");
         self.record(&["list", remote_path]);
         Ok(self.list_result.clone())
     }
 
     fn purge(&self, remote_path: &str) -> anyhow::Result<()> {
+        self.assert_allowed("purge");
         self.record(&["purge", remote_path]);
         Ok(())
     }
 
     fn read_file(&self, remote_path: &str) -> anyhow::Result<Option<Vec<u8>>> {
+        self.assert_allowed("read_file");
         self.record(&["read_file", remote_path]);
         Ok(self.file_result.clone())
     }
 
     fn delete_file(&self, remote_path: &str) -> anyhow::Result<()> {
+        self.assert_allowed("delete_file");
         self.record(&["delete_file", remote_path]);
         Ok(())
     }

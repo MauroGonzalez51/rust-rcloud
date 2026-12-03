@@ -11,7 +11,7 @@
 
 use crate::support::{MockPasswordProvider, MockRcloneRunner, test_dependencies};
 use anyhow::Context;
-use rcloud::cli::commands::sync::utils::execute_hooks;
+use rcloud::engine::execute_hooks;
 use rcloud::{
     AppConfig, EncryptionHook, EncryptionHookConfig, Hook, HookConfig, HookContext,
     HookDependencies, HookExecType, PathConfig, PathConfigHooks, Remote, ZipHook, ZipHookConfig,
@@ -387,46 +387,10 @@ fn unused_dependencies() -> HookDependencies {
             panic!("transform must not acquire a password");
         }
     }
-    struct PanicRclone;
-    impl rcloud::RcloneRunner for PanicRclone {
-        fn transfer(
-            &self,
-            _: &str,
-            _: &str,
-            _: &[(&str, &str)],
-            _: bool,
-        ) -> anyhow::Result<std::process::ExitStatus> {
-            panic!("transform must not run rclone");
-        }
-        fn metadata(
-            &self,
-            _: &str,
-        ) -> anyhow::Result<Option<std::collections::BTreeMap<String, String>>> {
-            panic!("transform must not run rclone");
-        }
-        fn list_remotes(&self) -> anyhow::Result<Vec<(String, String)>> {
-            panic!("transform must not run rclone");
-        }
-        fn features(&self, _: &str) -> anyhow::Result<std::collections::BTreeSet<String>> {
-            panic!("transform must not run rclone");
-        }
-        fn copy_to(&self, _: &str, _: &str) -> anyhow::Result<bool> {
-            panic!("transform must not run rclone");
-        }
-        fn list(&self, _: &str) -> anyhow::Result<Vec<String>> {
-            panic!("transform must not run rclone");
-        }
-        fn purge(&self, _: &str) -> anyhow::Result<()> {
-            panic!("transform must not run rclone");
-        }
-        fn read_file(&self, _: &str) -> anyhow::Result<Option<Vec<u8>>> {
-            panic!("transform must not run rclone");
-        }
-        fn delete_file(&self, _: &str) -> anyhow::Result<()> {
-            panic!("transform must not run rclone");
-        }
-    }
-    test_dependencies(Arc::new(PanicRclone), Arc::new(PanicPassword))
+    test_dependencies(
+        Arc::new(MockRcloneRunner::forbidden()),
+        Arc::new(PanicPassword),
+    )
 }
 
 #[test]

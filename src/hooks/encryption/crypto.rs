@@ -14,7 +14,7 @@ impl EncryptionHook {
     /// Verifies `password` against the stored Argon2 hash.
     ///
     /// Pure: does no I/O and no prompting. Acquiring the password is the
-    /// [`PasswordProvider`](crate::hooks::prelude::PasswordProvider)'s job; this
+    /// [`PasswordProvider`](crate::ports::PasswordProvider)'s job; this
     /// only validates it.
     ///
     /// # Errors

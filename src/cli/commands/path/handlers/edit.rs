@@ -1,12 +1,8 @@
+use crate::prompts::{hooks, path};
 use crate::{
-    cli::{
-        commands::{
-            path::utils::{hooks, path},
-            sync::utils::manifest,
-        },
-        context::CommandContext,
-    },
+    cli::context::CommandContext,
     config::prelude::{PathConfig, PathConfigHooks},
+    engine::manifest,
     log_info, log_success, log_warn,
 };
 use anyhow::Context;
@@ -154,7 +150,7 @@ pub fn path_edit(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    manifest::remove(&updated.id);
+    manifest::remove(&context.deps.storage_dir, &updated.id);
 
     context
         .with_registry()?

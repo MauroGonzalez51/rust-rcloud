@@ -4,7 +4,7 @@
 //! payload in object metadata. `remote_metadata` hides that from callers.
 
 use crate::support::MockRcloneRunner;
-use rcloud::cli::commands::sync::utils::marker::{self, MARKER_FILE};
+use rcloud::engine::marker::{self, MARKER_FILE};
 use rcloud::{HookConfig, HookExecType, Remote, ZipHookConfig, ZipLayout};
 use std::collections::BTreeMap;
 

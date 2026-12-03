@@ -1,8 +1,7 @@
+use crate::engine;
+use crate::prompts::remote;
 use crate::{
-    cli::{commands::remote::utils::remote, context::CommandContext},
-    config::prelude::Remote,
-    hooks::prelude::HookDependencies,
-    log_debug, log_success, log_warn,
+    cli::context::CommandContext, config::prelude::Remote, log_debug, log_success, log_warn,
 };
 use anyhow::Context;
 
@@ -40,7 +39,7 @@ pub fn remote_update(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
                 anyhow::bail!("remote with id '{}' not found", value);
             }
 
-            remote::Utils::remote_by_id(std::sync::Arc::clone(&context.registry), value)
+            engine::remote::Utils::remote_by_id(std::sync::Arc::clone(&context.registry), value)
                 .context("remote not found")?
         }
         None => remote::Prompt::remote::<fn(inquire::Select<String>) -> inquire::Select<String>>(
@@ -53,7 +52,7 @@ pub fn remote_update(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     log_debug!("using remote_info: {:?}", remote_info);
 
-    let rclone = HookDependencies::production(&context.global.rclone).rclone;
+    let rclone = std::sync::Arc::clone(&context.deps.runner);
 
     let name = context
         .local
@@ -61,7 +60,8 @@ pub fn remote_update(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         .clone()
         .unwrap_or_else(|| remote_info.remote_name.clone());
 
-    let (detected_provider, supported_features) = remote::Utils::detect(rclone.as_ref(), &name)?;
+    let (detected_provider, supported_features) =
+        engine::remote::Utils::detect(rclone.as_ref(), &name)?;
 
     let provider = context.local.provider.clone().unwrap_or(detected_provider);
 

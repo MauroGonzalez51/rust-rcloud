@@ -34,7 +34,8 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                 path_list(command_context!(
                     context.config,
                     context.global,
-                    context.registry
+                    context.registry,
+                    context.deps
                 ))?;
             }
             PathMenuVariant::Add => {
@@ -42,6 +43,7 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                     context.config,
                     context.global,
                     context.registry,
+                    context.deps,
                     PathAddArgs::default()
                 ))?;
             }
@@ -50,6 +52,7 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                     context.config,
                     context.global,
                     context.registry,
+                    context.deps,
                     PathRemoveArgs::default()
                 ))?;
             }
@@ -58,6 +61,7 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                     context.config,
                     context.global,
                     context.registry,
+                    context.deps,
                     PathMetadataArgs::default()
                 ))?;
             }
@@ -68,7 +72,8 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                 remote_list(command_context!(
                     context.config,
                     context.global,
-                    context.registry
+                    context.registry,
+                    context.deps
                 ))?;
             }
             RemoteMenuVariant::Ls => {
@@ -76,6 +81,7 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                     context.config,
                     context.global,
                     context.registry,
+                    context.deps,
                     RemoteLsArgs::default()
                 ))?;
             }
@@ -84,6 +90,7 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                     context.config,
                     context.global,
                     context.registry,
+                    context.deps,
                     RemoteAddArgs::default()
                 ))?;
             }
@@ -92,6 +99,7 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                     context.config,
                     context.global,
                     context.registry,
+                    context.deps,
                     RemoteRemoveArgs::default()
                 ))?;
             }
@@ -100,6 +108,7 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                     context.config,
                     context.global,
                     context.registry,
+                    context.deps,
                     RemoteUpdateArgs::default()
                 ))?;
             }
@@ -111,6 +120,7 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                     context.config,
                     context.global,
                     context.registry,
+                    context.deps,
                     SyncSingleArgs::default()
                 ))?;
             }
@@ -119,6 +129,7 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                     context.config,
                     context.global,
                     context.registry,
+                    context.deps,
                     SyncAllArgs::default()
                 ))?;
             }
@@ -129,7 +140,8 @@ pub fn execute(context: CommandContext, action: &RootMenu) -> anyhow::Result<()>
                 registry_edit(command_context!(
                     context.config,
                     context.global,
-                    context.registry
+                    context.registry,
+                    context.deps
                 ))?;
             }
             _ => unreachable!(),

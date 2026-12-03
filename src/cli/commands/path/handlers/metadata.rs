@@ -1,11 +1,5 @@
-use crate::{
-    cli::{
-        commands::{path::utils::path, remote::utils::remote, sync::utils},
-        context::CommandContext,
-    },
-    hooks::prelude::HookDependencies,
-    log_warn,
-};
+use crate::prompts::path;
+use crate::{cli::context::CommandContext, engine, log_warn};
 use anyhow::Context;
 use console::Style;
 
@@ -57,17 +51,18 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         (path_config, remote)
     };
 
-    let (remote_path, _) = utils::remote_location(&remote, &path_config, &path_config.hooks.pull);
+    let shape = engine::location::recorded_shape(&path_config, &path_config.hooks.pull);
+    let remote_path = engine::RemoteLocation::of(&remote, &path_config, &shape).location;
 
-    let rclone = HookDependencies::production(&context.global.rclone).rclone;
+    let rclone = std::sync::Arc::clone(&context.deps.runner);
 
-    let remote = remote::Utils::ensure_features(
+    let remote = engine::remote::Utils::ensure_features(
         std::sync::Arc::clone(&context.registry),
         rclone.as_ref(),
         remote,
     );
 
-    if !utils::marker::stores_metadata(&remote, &path_config.hooks.pull) {
+    if !engine::state::stores(&remote, &shape) {
         println!(
             "{}",
             Style::new().dim().apply_to(format!(
@@ -78,12 +73,7 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let Some(metadata) = utils::marker::remote_metadata(
-        rclone.as_ref(),
-        &remote,
-        &remote_path,
-        &path_config.hooks.pull,
-    )?
+    let Some(metadata) = engine::state::read(rclone.as_ref(), &remote, &remote_path, &shape)?
     else {
         log_warn!("no metadata found for {}", remote_path);
         return Ok(());
@@ -94,13 +84,13 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     println!("{}", Style::new().bold().apply_to(&remote_path));
 
-    for (key, value) in &utils::user_metadata(&metadata) {
+    for (key, value) in &engine::user_metadata(&metadata) {
         println!("  {} = {}", key_style.apply_to(key), value);
     }
 
     for (key, value) in &metadata {
         match (key.starts_with("rcloud-"), *context.local.all) {
-            (true, _) if key.starts_with(utils::USER_METADATA_PREFIX) => {}
+            (true, _) if key.starts_with(engine::USER_METADATA_PREFIX) => {}
             (true, _) => println!("  {} = {}", key_style.apply_to(key), value),
             (false, true) => println!("  {}", dim_style.apply_to(format!("{} = {}", key, value))),
             (false, false) => {}
@@ -108,12 +98,12 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     }
 
     match (
-        metadata.get(utils::HASH_METADATA_KEY),
+        metadata.get(engine::HASH_METADATA_KEY),
         path_config.hash.as_ref(),
     ) {
         (None, _) => println!(
             "{}",
-            dim_style.apply_to(format!("no {} on remote", utils::HASH_METADATA_KEY))
+            dim_style.apply_to(format!("no {} on remote", engine::HASH_METADATA_KEY))
         ),
         (Some(_), None) => println!("{}", dim_style.apply_to("local hash: none stored")),
         (Some(remote_hash), Some(local_hash)) if remote_hash == local_hash => {

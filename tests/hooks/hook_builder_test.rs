@@ -5,7 +5,7 @@
 //! The shared-config conversion, however, rejects hooks that do not support
 //! it *before* prompting, which we can assert.
 
-use rcloud::hooks::prelude::HookBuilder;
+use rcloud::prompts::HookBuilder;
 use rcloud::{HookConfig, Hooks};
 
 #[test]

@@ -90,25 +90,26 @@ macro_rules! use_handlers {
 /// # Usage
 /// ```rust, ignore
 /// // With LocalArgs - direct field names
-/// let ctx = command_context!(global, registry, RemoteAddArgs { name, provider });
+/// let ctx = command_context!(config, global, registry, deps, RemoteAddArgs { name, provider });
 ///
 /// // With LocalArgs - field mapping
-/// let ctx = command_context!(global, registry, PathRemoveArgs { path_id: id });
+/// let ctx = command_context!(config, global, registry, deps, PathRemoveArgs { path_id: id });
 ///
 /// // Without LocalArgs
-/// let ctx = command_context!(global, registry);
+/// let ctx = command_context!(config, global, registry, deps);
 /// ```
 #[macro_export]
 macro_rules! command_context {
-    ($config:expr, $global:expr, $registry:expr, $args:expr) => {
-        $crate::cli::context::CommandContext::from(($config, $global, $registry, $args))
+    ($config:expr, $global:expr, $registry:expr, $deps:expr, $args:expr) => {
+        $crate::cli::context::CommandContext::from(($config, $global, $registry, $deps, $args))
     };
 
-    ($config:expr, $global:expr, $registry:expr, $args_type:ident { $($field:ident $(: $value:expr)?),* $(,)? }) => {
+    ($config:expr, $global:expr, $registry:expr, $deps:expr, $args_type:ident { $($field:ident $(: $value:expr)?),* $(,)? }) => {
         $crate::cli::context::CommandContext::from((
             $config,
             $global,
             $registry,
+            $deps,
             $args_type {
                 $(
                     $field $(: $value)?
@@ -117,7 +118,7 @@ macro_rules! command_context {
         ))
     };
 
-    ($config:expr, $global:expr, $registry:expr) => {
-        $crate::cli::context::CommandContext::from(($config, $global, $registry))
+    ($config:expr, $global:expr, $registry:expr, $deps:expr) => {
+        $crate::cli::context::CommandContext::from(($config, $global, $registry, $deps))
     };
 }

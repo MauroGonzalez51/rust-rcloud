@@ -1,7 +1,7 @@
 use crate::{
     config::prelude::{AppConfig, Hook},
     define_hook,
-    hooks::prelude::HookContext,
+    hooks::prelude::{HookContext, PayloadKind, PayloadShape, StateLocation},
 };
 
 /// How the zipped payload is laid out on the remote.
@@ -62,5 +62,23 @@ impl Hook for ZipHook {
         );
 
         self.process_path(&ctx, cfg)
+    }
+
+    /// Archive: one `<name>.zip` object. Files: a directory keeping its name,
+    /// one `.zst` per file, state in a marker.
+    fn shape(&self, shape: PayloadShape) -> PayloadShape {
+        match self.layout {
+            ZipLayout::Archive => PayloadShape {
+                name: format!("{}.zip", shape.name),
+                kind: PayloadKind::Object,
+            },
+            ZipLayout::Files => PayloadShape {
+                name: shape.name,
+                kind: PayloadKind::Tree {
+                    object_suffix: super::files::FILE_SUFFIX.to_string(),
+                    state: StateLocation::Marker,
+                },
+            },
+        }
     }
 }

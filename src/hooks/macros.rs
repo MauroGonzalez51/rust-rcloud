@@ -3,7 +3,8 @@
 /// For every entry it generates:
 /// - a variant on the serde-tagged `HookConfig` enum (`#[serde(tag = "type")]`),
 /// - `From<HookConfig> for Box<dyn Hook>` so a stored config becomes a runnable hook,
-/// - `HookConfig::modifies_filename`, `exec_type`, `hook_type`, and `Display`,
+/// - `HookConfig::shape` (dispatching [`Hook::shape`](crate::config::prelude::Hook::shape)),
+///   `modifies_filename`, `exec_type`, `hook_type`, and `Display`,
 /// - `Hooks::describe` (per-direction help text) and `Hooks::share_config`.
 ///
 /// # Fields
@@ -11,7 +12,7 @@
 ///   typically produced by [`crate::define_hook!`].
 /// - `enum_type`: the matching [`Hooks`](crate::config::prelude::Hooks) variant.
 /// - `modifies_name`: whether the hook changes the output filename
-///   (drives [`compute_remote_filename`](crate::cli::commands::sync::utils::compute_remote_filename())).
+///   (drives [`compute_remote_filename`](crate::engine::compute_remote_filename())).
 /// - `share_config`: whether a single interactive setup can produce both the
 ///   push and pull configs at once.
 /// - `display`: closure rendering the config for listings.
@@ -72,6 +73,21 @@ macro_rules! register_hooks {
                     $(
                         HookConfig::$variant(cfg_inner) => {
                             <$hook_ty>::from(cfg_inner.clone()).process(ctx, cfg)
+                        }
+                    )*
+                }
+            }
+
+            /// This hook's effect on the payload shape, dispatched to the
+            /// concrete hook kind.
+            pub fn shape(
+                &self,
+                shape: $crate::hooks::prelude::PayloadShape,
+            ) -> $crate::hooks::prelude::PayloadShape {
+                match self {
+                    $(
+                        HookConfig::$variant(cfg_inner) => {
+                            <$hook_ty>::from(cfg_inner.clone()).shape(shape)
                         }
                     )*
                 }
@@ -146,7 +162,7 @@ macro_rules! register_hooks {
 ///   hook.
 ///
 /// You still implement [`Hook`](crate::config::prelude::Hook) for `Name` and
-/// [`HookBuilderTrait`](crate::hooks::prelude::HookBuilderTrait) for
+/// [`HookBuilderTrait`](crate::prompts::HookBuilderTrait) for
 /// `NameConfig`, then register both with [`crate::register_hooks!`].
 ///
 /// # Example

@@ -1,5 +1,6 @@
-use crate::cli::{commands::path::utils::path, context::CommandContext};
-use crate::hooks::prelude::{ProcessRcloneRunner, RcloneRunner};
+use crate::cli::context::CommandContext;
+use crate::prompts::path;
+use crate::{ports::RcloneRunner, rclone::ProcessRcloneRunner};
 use anyhow::Context;
 
 fn list_and_print(rclone_path: &str, path: &str) -> anyhow::Result<()> {

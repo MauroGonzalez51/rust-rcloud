@@ -5,7 +5,11 @@ use crate::{
     },
     command_context,
     config::prelude::*,
-    log_warn, tui, use_handlers,
+    engine::EngineDeps,
+    log_warn,
+    prompts::{InteractivePasswordProvider, PromptMetadataResolver},
+    rclone::ProcessRcloneRunner,
+    tui, use_handlers,
     utils::{LogLevel, Logger, directories, logger},
 };
 use anyhow::Context;
@@ -80,7 +84,10 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
 
     let Cli { global, command } = args;
 
-    let context = command_context!(app_config, global, registry);
+    // The composition root: the only place the production collaborators are built.
+    let deps = production_deps(&global.rclone, directories().config_dir.clone());
+
+    let context = command_context!(app_config, global, registry, deps);
 
     match &command {
         Some(cmd) => match cmd {
@@ -192,4 +199,15 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
     }
 
     Ok(())
+}
+
+/// The production collaborators: the `rclone` binary at `rclone_path`, terminal
+/// prompts, and per-path state under `storage_dir`.
+fn production_deps(rclone_path: &str, storage_dir: std::path::PathBuf) -> EngineDeps {
+    EngineDeps {
+        runner: std::sync::Arc::new(ProcessRcloneRunner::new(rclone_path)),
+        password: std::sync::Arc::new(InteractivePasswordProvider),
+        metadata: std::sync::Arc::new(PromptMetadataResolver),
+        storage_dir,
+    }
 }

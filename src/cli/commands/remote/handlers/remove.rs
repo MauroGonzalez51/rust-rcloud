@@ -1,7 +1,6 @@
-use crate::{
-    cli::{commands::remote::utils::remote, context::CommandContext},
-    log_info, log_success, log_warn,
-};
+use crate::engine;
+use crate::prompts::remote;
+use crate::{cli::context::CommandContext, log_info, log_success, log_warn};
 use anyhow::Context;
 
 #[derive(Clone)]
@@ -32,7 +31,7 @@ pub fn remote_remove(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
                 anyhow::bail!("remote with '{}' not found", value);
             }
 
-            remote::Utils::remote_by_id(std::sync::Arc::clone(&context.registry), value)
+            engine::remote::Utils::remote_by_id(std::sync::Arc::clone(&context.registry), value)
                 .context("remote not found")?
         }
         None => remote::Prompt::remote::<fn(inquire::Select<String>) -> inquire::Select<String>>(

@@ -1,11 +1,6 @@
+use crate::prompts::path;
 use crate::{
-    cli::{
-        commands::{path::utils::path, remote::utils::remote, sync::utils},
-        context::CommandContext,
-    },
-    config::prelude::HookExecType,
-    hooks::prelude::HookDependencies,
-    log_info, log_warn,
+    cli::context::CommandContext, config::prelude::HookExecType, engine, log_info, log_warn,
 };
 
 use anyhow::Context;
@@ -87,11 +82,9 @@ pub fn sync_single(
         .ok_or_else(|| anyhow::anyhow!("remote does not exists"))?
         .clone();
 
-    let remote_config = remote::Utils::ensure_features(
+    let remote_config = engine::remote::Utils::ensure_features(
         std::sync::Arc::clone(&context.registry),
-        HookDependencies::production(&context.global.rclone)
-            .rclone
-            .as_ref(),
+        context.deps.runner.as_ref(),
         remote_config,
     );
 
@@ -124,14 +117,14 @@ pub fn sync_single(
     match direction {
         HookExecType::Push => {
             if let Some(entries) = context.local.metadata {
-                utils::ensure_unique(entries)?;
+                engine::ensure_unique(entries)?;
             }
 
-            utils::push(utils::push::PushOptions {
+            engine::push(engine::push::PushOptions {
                 config: &context.config,
                 registry: std::sync::Arc::clone(&context.registry),
-                paths: utils::push::PushOptionsPaths {
-                    rclone: &context.global.rclone,
+                deps: &context.deps,
+                paths: engine::push::PushOptionsPaths {
                     remote: &remote_config,
                     path_config: &path_config,
                 },
@@ -141,11 +134,11 @@ pub fn sync_single(
             })?
         }
 
-        HookExecType::Pull => utils::pull(utils::pull::PullOptions {
+        HookExecType::Pull => engine::pull(engine::pull::PullOptions {
             config: &context.config,
             registry: std::sync::Arc::clone(&context.registry),
-            paths: utils::pull::PullOptionsPaths {
-                rclone: &context.global.rclone,
+            deps: &context.deps,
+            paths: engine::pull::PullOptionsPaths {
                 remote: &remote_config,
                 path_config: &path_config,
             },
