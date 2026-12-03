@@ -129,6 +129,10 @@ config/runtime structs. Built-in hooks:
 | Encryption | AES-256-GCM encrypt        | Decrypt                 | Per-file random salt; changes filename  |
 | Backup     | Rotated local/remote copy  | Rotated copy            | Does not change the path                |
 
+With layout Files the remote state (`rcloud-hash`, `rcloud-user-*`) is kept in a
+`.rcloud.json` marker inside the remote directory instead of on every object
+(see `sync/utils/marker.rs`), because push only refreshes the files it uploads.
+
 See [`HOOKS.md`](HOOKS.md) for how to add one.
 
 ### Encryption format

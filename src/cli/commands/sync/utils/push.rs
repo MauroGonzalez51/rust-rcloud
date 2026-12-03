@@ -78,7 +78,7 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
     // Loaded before the upload: it is what the remote mirrors right now.
     let previous_files = utils::manifest::load(&options.paths.path_config.id);
 
-    let stores_metadata = options.paths.remote.supports_metadata();
+    let stores_metadata = utils::marker::stores_metadata(options.paths.remote, options.hooks);
 
     let dependencies = crate::hooks::prelude::HookDependencies::production(options.paths.rclone);
 
@@ -94,7 +94,13 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
                 options.paths.path_config,
                 options.hooks,
             );
-            let remote_metadata = dependencies.rclone.metadata(&location)?.unwrap_or_default();
+            let remote_metadata = utils::marker::remote_metadata(
+                dependencies.rclone.as_ref(),
+                options.paths.remote,
+                &location,
+                options.hooks,
+            )?
+            .unwrap_or_default();
 
             reconciled = utils::reconcile_metadata(&remote_metadata, options.metadata)?;
             &reconciled
@@ -190,13 +196,32 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
         false => Vec::new(),
     };
 
+    // A per-file payload keeps its metadata in the marker, not on every object,
+    // so forcing never has to rewrite identical files for it to land.
+    let per_file = utils::files_layout(options.hooks);
+    let metadata = match per_file {
+        true => {
+            utils::marker::write(
+                &final_path,
+                &metadata
+                    .iter()
+                    .filter(|(_, value)| !value.is_empty())
+                    .map(|(key, value)| (key.to_string(), value.to_string()))
+                    .collect(),
+            )?;
+
+            Vec::new()
+        }
+        false => metadata,
+    };
+
     let status = dependencies.rclone.transfer(
         final_path
             .to_str()
             .context("failed to convert final_path to str")?,
         &remote_dest,
         &metadata,
-        *options.force,
+        *options.force && !per_file,
     )?;
 
     if !status.success() {

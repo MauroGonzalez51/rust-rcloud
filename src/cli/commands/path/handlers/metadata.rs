@@ -67,7 +67,7 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         remote,
     );
 
-    if !remote.supports_metadata() {
+    if !utils::marker::stores_metadata(&remote, &path_config.hooks.pull) {
         println!(
             "{}",
             Style::new().dim().apply_to(format!(
@@ -78,7 +78,13 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let Some(metadata) = rclone.metadata(&remote_path)? else {
+    let Some(metadata) = utils::marker::remote_metadata(
+        rclone.as_ref(),
+        &remote,
+        &remote_path,
+        &path_config.hooks.pull,
+    )?
+    else {
         log_warn!("no metadata found for {}", remote_path);
         return Ok(());
     };

@@ -162,6 +162,17 @@ impl RcloneRunner for ProcessRcloneRunner {
         Ok(())
     }
 
+    fn read_file(&self, remote_path: &str) -> anyhow::Result<Option<Vec<u8>>> {
+        crate::log_trace!("{} cat {}", self.path, remote_path);
+
+        let output = std::process::Command::new(&self.path)
+            .args(["cat", remote_path])
+            .output()
+            .with_context(|| format!("failed to read remote file: {}", remote_path))?;
+
+        Ok(output.status.success().then_some(output.stdout))
+    }
+
     fn delete_file(&self, remote_path: &str) -> anyhow::Result<()> {
         let output = std::process::Command::new(&self.path)
             .args(["deletefile", remote_path])

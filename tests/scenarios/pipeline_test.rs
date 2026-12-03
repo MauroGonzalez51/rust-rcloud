@@ -419,6 +419,9 @@ fn unused_dependencies() -> HookDependencies {
         fn purge(&self, _: &str) -> anyhow::Result<()> {
             panic!("transform must not run rclone");
         }
+        fn read_file(&self, _: &str) -> anyhow::Result<Option<Vec<u8>>> {
+            panic!("transform must not run rclone");
+        }
         fn delete_file(&self, _: &str) -> anyhow::Result<()> {
             panic!("transform must not run rclone");
         }

@@ -65,16 +65,10 @@ fn inspect(rclone: &dyn RcloneRunner, path: &PathConfig, remote: &Remote) -> any
         false => None,
     };
 
-    let remote_hash = match remote.supports_metadata() {
-        true => {
-            let (location, _) = utils::remote_location(remote, path, &path.hooks.pull);
+    let (location, _) = utils::remote_location(remote, path, &path.hooks.pull);
 
-            rclone
-                .metadata(&location)?
-                .and_then(|meta| meta.get(utils::HASH_METADATA_KEY).cloned())
-        }
-        false => None,
-    };
+    let remote_hash = utils::marker::remote_metadata(rclone, remote, &location, &path.hooks.pull)?
+        .and_then(|meta| meta.get(utils::HASH_METADATA_KEY).cloned());
 
     Ok(classify(
         local.as_deref(),

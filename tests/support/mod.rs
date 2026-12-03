@@ -20,6 +20,8 @@ pub struct MockRcloneRunner {
     pub metadata_result: Option<std::collections::BTreeMap<String, String>>,
     /// Features returned by `features`.
     pub features_result: std::collections::BTreeSet<String>,
+    /// Bytes returned by `read_file`.
+    pub file_result: Option<Vec<u8>>,
 }
 
 impl MockRcloneRunner {
@@ -30,6 +32,7 @@ impl MockRcloneRunner {
             copy_to_result: true,
             metadata_result: None,
             features_result: Default::default(),
+            file_result: None,
         }
     }
 
@@ -104,6 +107,11 @@ impl RcloneRunner for MockRcloneRunner {
     fn purge(&self, remote_path: &str) -> anyhow::Result<()> {
         self.record(&["purge", remote_path]);
         Ok(())
+    }
+
+    fn read_file(&self, remote_path: &str) -> anyhow::Result<Option<Vec<u8>>> {
+        self.record(&["read_file", remote_path]);
+        Ok(self.file_result.clone())
     }
 
     fn delete_file(&self, remote_path: &str) -> anyhow::Result<()> {

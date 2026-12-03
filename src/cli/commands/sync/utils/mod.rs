@@ -4,6 +4,7 @@ pub mod execute_hooks;
 pub mod extra_metadata;
 pub mod fs_operations;
 pub mod manifest;
+pub mod marker;
 pub mod options;
 pub mod pull;
 pub mod push;

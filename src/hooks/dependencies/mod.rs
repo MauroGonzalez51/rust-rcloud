@@ -71,6 +71,10 @@ pub trait RcloneRunner: Send + Sync {
     /// trash stays enabled, so a wrong deletion is recoverable. A failed
     /// deletion is logged, not fatal; only a spawn failure returns an error.
     fn delete_file(&self, remote_path: &str) -> anyhow::Result<()>;
+
+    /// Reads the whole content of the single file at `remote_path` via `cat`.
+    /// Returns `Ok(None)` when the file does not exist.
+    fn read_file(&self, remote_path: &str) -> anyhow::Result<Option<Vec<u8>>>;
 }
 
 /// Acquires the encryption password.

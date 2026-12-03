@@ -221,6 +221,9 @@ Zip has two remote layouts, picked once when you add the hook. **Archive** (the
 default) uploads one `.zip`, so any change re-uploads all of it. **Files**
 stores one `.zst` per file in a directory, so only changed files upload and
 files you delete locally are removed from the remote. Files needs a directory.
+Its hash and metadata live in a small `.rcloud.json` inside the remote
+directory, rewritten on every push, so `sync status`, `path metadata` and pull
+read an up-to-date state and changing metadata uploads just that file.
 Combined with Encryption it still works, but every file is re-encrypted with a
 fresh nonce, so everything uploads again.
 
