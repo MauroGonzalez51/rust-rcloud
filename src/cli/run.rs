@@ -3,6 +3,7 @@ use crate::{
         commands,
         context::CommandContext,
         parser::{Cli, Commands},
+        progress::BarObserver,
     },
     command_context,
     config::prelude::*,
@@ -86,7 +87,11 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
     let Cli { global, command } = args;
 
     // The composition root: the only place the production collaborators are built.
-    let deps = production_deps(&global.rclone, directories().config_dir.clone());
+    let deps = production_deps(
+        &global.rclone,
+        global.verbose,
+        directories().config_dir.clone(),
+    );
 
     let context = command_context!(app_config, global, registry, deps);
 
@@ -263,9 +268,12 @@ fn resolve_remote(
 
 /// The production collaborators: the `rclone` binary at `rclone_path`, terminal
 /// prompts, and per-path state under `storage_dir`.
-fn production_deps(rclone_path: &str, storage_dir: std::path::PathBuf) -> EngineDeps {
+fn production_deps(rclone_path: &str, verbose: u8, storage_dir: std::path::PathBuf) -> EngineDeps {
     EngineDeps {
-        runner: std::sync::Arc::new(ProcessRcloneRunner::new(rclone_path)),
+        runner: std::sync::Arc::new(
+            ProcessRcloneRunner::new(rclone_path)
+                .with_observer(std::sync::Arc::new(BarObserver::new(verbose))),
+        ),
         password: std::sync::Arc::new(InteractivePasswordProvider),
         metadata: std::sync::Arc::new(PromptMetadataResolver),
         storage_dir,

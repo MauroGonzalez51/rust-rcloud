@@ -1,22 +1,135 @@
 //! The production [`RcloneRunner`]: spawns the real `rclone` binary.
 
-use crate::ports::RcloneRunner;
-use anyhow::Context;
-use std::collections::{BTreeMap, BTreeSet};
+pub mod progress;
 
-/// Fixed transfer flags applied to every [`RcloneRunner::transfer`] call.
-const TRANSFER_FLAGS: &[&str] = &["--progress", "--checksum", "--transfers=8", "--checkers=16"];
+use crate::ports::{RcloneRunner, TransferObserver};
+use anyhow::Context;
+use progress::{Line, parse_line};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::BufRead;
+use std::sync::{Arc, OnceLock};
+
+/// Transfer flags every [`RcloneRunner::transfer`] call has, whatever the progress.
+const COMMON_FLAGS: &[&str] = &["--checksum", "--transfers=8", "--checkers=16"];
+
+/// `rclone`'s own display, drawn by `rclone` on the inherited terminal.
+const OWN_PROGRESS_FLAGS: &[&str] = &["--progress"];
+
+/// Progress as JSON lines on stderr, one a second, for rcloud to draw.
+const JSON_PROGRESS_FLAGS: &[&str] = &[
+    "--use-json-log",
+    "--stats",
+    "1s",
+    "--stats-log-level",
+    "NOTICE",
+];
 
 /// Runs `rclone` by spawning the real binary at `path`.
 #[derive(Clone)]
 pub struct ProcessRcloneRunner {
     path: String,
+    observer: Option<Arc<dyn TransferObserver>>,
+    /// Whether this rclone reports progress in a form rcloud can read, found out
+    /// by trying once and kept for the rest of the run.
+    reports_progress: Arc<OnceLock<bool>>,
 }
 
 impl ProcessRcloneRunner {
     /// Creates a runner that spawns the `rclone` binary at `path`.
     pub fn new(path: impl Into<String>) -> Self {
-        Self { path: path.into() }
+        Self {
+            path: path.into(),
+            observer: None,
+            reports_progress: Arc::new(OnceLock::new()),
+        }
+    }
+
+    /// Lets transfers show a bar of their own through `observer`, when rclone's
+    /// progress can be read; otherwise they keep rclone's own display.
+    pub fn with_observer(mut self, observer: Arc<dyn TransferObserver>) -> Self {
+        self.observer = Some(observer);
+        self
+    }
+
+    /// Whether this rclone gives readable progress: copies a tiny file between two
+    /// temporary directories and looks for a stats line with numeric bytes done
+    /// and total. Cheap, local, and decided once per run.
+    fn reports_progress(&self) -> bool {
+        *self.reports_progress.get_or_init(|| {
+            let readable = || -> anyhow::Result<bool> {
+                let dir = tempfile::tempdir()?;
+                let (src, dst) = (dir.path().join("src"), dir.path().join("dst"));
+                std::fs::create_dir(&src)?;
+                std::fs::write(src.join("probe"), [0u8; 4096])?;
+
+                let output = std::process::Command::new(&self.path)
+                    .arg("copy")
+                    .arg(&src)
+                    .arg(&dst)
+                    .args(JSON_PROGRESS_FLAGS)
+                    .output()?;
+
+                Ok(output.status.success()
+                    && String::from_utf8_lossy(&output.stderr)
+                        .lines()
+                        .any(|line| matches!(parse_line(line), Line::Stats(_))))
+            };
+
+            let readable = readable().unwrap_or(false);
+
+            crate::log_debug!("rclone reports readable progress: {readable}");
+
+            readable
+        })
+    }
+
+    /// Runs `args` with rclone's progress as JSON on a piped stderr, drawing it
+    /// through `observer`. A thread drains stderr for the whole life of the
+    /// process, so rclone can never stall on a full pipe. Messages rclone logs
+    /// are shown once the bar is gone, so they do not tear it.
+    fn transfer_with_bar(
+        &self,
+        args: &[String],
+        observer: &dyn TransferObserver,
+    ) -> anyhow::Result<std::process::ExitStatus> {
+        let mut child = std::process::Command::new(&self.path)
+            .args(args)
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .context("failed to spawn rclone process")?;
+
+        let stderr = child.stderr.take().context("rclone has no stderr")?;
+        let mut bar = observer.begin();
+
+        let reader = std::thread::spawn(move || {
+            let mut shown = Vec::new();
+
+            for line in std::io::BufReader::new(stderr)
+                .lines()
+                .map_while(Result::ok)
+            {
+                match parse_line(&line) {
+                    Line::Stats(stats) => bar.update(&stats),
+                    Line::Log { level, msg } => shown.push((level, msg)),
+                    Line::Other => shown.push(("raw".to_string(), line)),
+                }
+            }
+
+            shown
+        });
+
+        let status = child.wait().context("failed to wait for rclone")?;
+        let shown = reader.join().unwrap_or_default();
+
+        for (level, msg) in shown {
+            match level.as_str() {
+                "error" | "critical" | "alert" | "emergency" => crate::log_error!("rclone: {msg}"),
+                "raw" => eprintln!("{msg}"),
+                _ => crate::log_warn!("rclone: {msg}"),
+            }
+        }
+
+        Ok(status)
     }
 }
 
@@ -35,8 +148,22 @@ impl RcloneRunner for ProcessRcloneRunner {
             false => "copy",
         };
 
+        // The bar needs a terminal to draw on and a rclone that reports readable
+        // progress; anything else keeps rclone's own display.
+        let observer = self
+            .observer
+            .as_ref()
+            .filter(|observer| observer.wants_bar())
+            .filter(|_| self.reports_progress());
+
+        let progress_flags = match observer {
+            Some(_) => JSON_PROGRESS_FLAGS,
+            None => OWN_PROGRESS_FLAGS,
+        };
+
         let mut args = vec![verb.to_string(), src.to_string(), dst.to_string()];
-        args.extend(TRANSFER_FLAGS.iter().map(|f| f.to_string()));
+        args.extend(progress_flags.iter().map(|f| f.to_string()));
+        args.extend(COMMON_FLAGS.iter().map(|f| f.to_string()));
 
         if overwrite {
             args.push("--ignore-times".to_string());
@@ -52,6 +179,10 @@ impl RcloneRunner for ProcessRcloneRunner {
         }
 
         crate::log_trace!("{} {}", self.path, args.join(" "));
+
+        if let Some(observer) = observer {
+            return self.transfer_with_bar(&args, observer.as_ref());
+        }
 
         std::process::Command::new(&self.path)
             .args(&args)

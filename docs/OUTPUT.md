@@ -12,6 +12,10 @@ The commands that print data (`path list`, `remote list`, `remote ls`,
   `path metadata`, `remote ls`, remote feature detection), a spinner or counter
   is drawn on stderr. It is drawn only when stderr is a terminal and hidden with
   `-v`, so pipes, cron and CI never see it.
+- Transfers (`sync path`, batch `sync`) show a bytes bar of their own (done out
+  of total, speed, ETA) when rclone's progress can be read, which rcloud checks
+  once per run with a tiny local copy. When it cannot, or when stderr is not a
+  terminal, or with `-v`, rclone's own `--progress` display is used as before.
 - A selection that needs a terminal (`sync status` or `sync diff` without
   `--path-id` or `--tags`, `path metadata` or `remote ls` without an id) fails
   without one, naming what to pass.

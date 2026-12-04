@@ -3,6 +3,7 @@
 //! pipes are never touched. Transfers do not use it: rclone shows its own
 //! progress there.
 
+use crate::ports::{TransferObserver, TransferProgress, TransferStats};
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use std::{io::IsTerminal, time::Duration};
 
@@ -70,5 +71,61 @@ impl Progress {
 impl Drop for Progress {
     fn drop(&mut self) {
         self.0.finish_and_clear();
+    }
+}
+
+const BYTES_TEMPLATE: &str =
+    "{spinner} {bar:30} {bytes}/{total_bytes} {binary_bytes_per_sec} ETA {eta}";
+
+/// The bar of one transfer: bytes done out of total, speed and time left. Until
+/// the first report arrives it is a spinner, since there is no total to show yet.
+struct BytesBar {
+    progress: Progress,
+    reported: bool,
+}
+
+impl TransferProgress for BytesBar {
+    fn update(&mut self, stats: &TransferStats) {
+        if !self.reported {
+            self.reported = true;
+            self.progress.0.set_style(
+                ProgressStyle::with_template(BYTES_TEMPLATE)
+                    .unwrap_or_else(|_| ProgressStyle::default_bar()),
+            );
+        }
+
+        // The total can grow while rclone is still listing what to send.
+        self.progress.0.set_length(stats.total_bytes);
+        self.progress.0.set_position(stats.bytes);
+    }
+}
+
+/// Gives each transfer a [`BytesBar`], drawn by the same rule as the other
+/// indicators.
+pub struct BarObserver {
+    verbose: u8,
+}
+
+impl BarObserver {
+    pub fn new(verbose: u8) -> Self {
+        Self { verbose }
+    }
+}
+
+impl TransferObserver for BarObserver {
+    fn wants_bar(&self) -> bool {
+        enabled_now(self.verbose)
+    }
+
+    fn begin(&self) -> Box<dyn TransferProgress> {
+        Box::new(BytesBar {
+            progress: Progress::build(
+                self.verbose,
+                ProgressBar::new(0),
+                "{spinner} {msg}",
+                "Starting transfer".to_string(),
+            ),
+            reported: false,
+        })
     }
 }

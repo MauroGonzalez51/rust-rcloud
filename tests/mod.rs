@@ -12,6 +12,7 @@ pub mod cli;
 pub mod config;
 pub mod hooks;
 pub mod path;
+pub mod rclone;
 pub mod scenarios;
 pub mod support;
 pub mod sync;

@@ -48,7 +48,7 @@ The bar's total is set from `totalBytes` on every line, because it can grow whil
 rclone is still listing.
 
 **The runner reports progress through a small port, not the engine.** A
-`TransferObserver` (update with the stats, finish) lives in `ports`; the runner is
+`TransferObserver` (whether a bar may be drawn now, and a per-transfer progress to update that ends when dropped) lives in `ports`; the runner is
 built with an optional observer from the composition root in `run.rs`, and the CLI
 side implements it over a new `Progress::bytes` in `src/cli/progress.rs`. The engine
 and its mocks do not change. Alternative considered: a callback parameter on

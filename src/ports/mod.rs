@@ -67,6 +67,32 @@ pub trait RcloneRunner: Send + Sync {
     fn read_file(&self, remote_path: &str) -> anyhow::Result<Option<Vec<u8>>>;
 }
 
+/// How far a transfer has got, as `rclone` reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransferStats {
+    /// Bytes transferred so far.
+    pub bytes: u64,
+    /// Bytes to transfer in total; it can grow while `rclone` is still listing.
+    pub total_bytes: u64,
+}
+
+/// Where the progress of one running transfer is shown. Dropping it ends the
+/// display.
+pub trait TransferProgress: Send {
+    fn update(&mut self, stats: &TransferStats);
+}
+
+/// Decides whether a transfer shows a bar of its own and creates it. The runner
+/// reports through it; the engine never sees it.
+pub trait TransferObserver: Send + Sync {
+    /// Whether a bar may be drawn right now (a terminal, no `-v`). When not, the
+    /// transfer keeps `rclone`'s own display.
+    fn wants_bar(&self) -> bool;
+
+    /// A bar for one transfer that is about to start.
+    fn begin(&self) -> Box<dyn TransferProgress>;
+}
+
 /// Acquires the encryption password.
 ///
 /// This only *obtains* the secret (a terminal prompt in production, a fixed
