@@ -154,7 +154,6 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                     sync_all(context.with_args(SyncAllArgs {
                         tags: &batch.tags,
                         path_ids: &batch.path_ids,
-                        direction: &batch.direction,
                         force: if batch.force { &Some(true) } else { &None },
                         clean: if batch.clean { &Some(true) } else { &None },
                     }))?;

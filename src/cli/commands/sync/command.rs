@@ -20,9 +20,6 @@ pub struct SyncBatchArgs {
     )]
     pub path_ids: Vec<String>,
 
-    #[arg(long, value_enum, help = "Sync direction (asked once when omitted)")]
-    pub direction: Option<HookExecType>,
-
     #[arg(short = 'F', long, help = "Force sending to remote")]
     pub force: bool,
 

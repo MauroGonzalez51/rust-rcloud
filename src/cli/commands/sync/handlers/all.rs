@@ -1,7 +1,6 @@
 use crate::prompts::select;
 use crate::{
     cli::{commands::sync::handlers::single, context::CommandContext},
-    config::prelude::HookExecType,
     log_error, log_info, log_success, log_warn,
 };
 use anyhow::Context;
@@ -10,7 +9,6 @@ use anyhow::Context;
 pub struct LocalArgs<'a> {
     pub tags: &'a [String],
     pub path_ids: &'a [String],
-    pub direction: &'a Option<HookExecType>,
     pub force: &'a Option<bool>,
     pub clean: &'a Option<bool>,
 }
@@ -20,7 +18,6 @@ impl<'a> Default for LocalArgs<'a> {
         Self {
             tags: &[],
             path_ids: &[],
-            direction: &None,
             force: &None,
             clean: &None,
         }
@@ -41,17 +38,6 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let direction = match context.local.direction {
-        Some(value) => *value,
-        None => inquire::Select::new(
-            "Direction (for all paths)",
-            vec![HookExecType::Push, HookExecType::Pull],
-        )
-        .with_vim_mode(true)
-        .prompt()
-        .context("failed to select direction")?,
-    };
-
     for path_id in matching_paths_ids {
         let path_info = context
             .with_registry()?
@@ -64,7 +50,7 @@ pub fn sync_all(mut context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
             log_success!("Sync path: {} -> {}", local_path, remote_path);
 
             let args = single::LocalArgs {
-                direction: &Some(direction),
+                direction: &None,
                 path_id: &Some(path_id),
                 force: context.local.force,
                 clean: context.local.clean,
