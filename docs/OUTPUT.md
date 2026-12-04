@@ -1,0 +1,34 @@
+# Output
+
+The contract shared by the commands that print data.
+
+The commands that print data (`path list`, `remote list`, `remote ls`,
+`sync status`, `sync diff`, `path metadata`) share one contract:
+
+- Only data goes to stdout. Logs, warnings, errors and prompts go to stderr, so
+  `rcloud ... | other-tool` only receives data.
+- `--output <text|json>` (global, default `text`). `json` prints one array of
+  objects with fixed field names and nothing else; an empty result is `[]`.
+- `text` prints one aligned line per record, always in the same order: the id,
+  what the record is about, then its state and details. Ids are shown as their
+  first 8 characters (like a short git hash). `json` carries the full id.
+- Anything that takes an id (`--path-id`, `--id`, `--remote-id`,
+  `sync path <PATH_ID>`, ...) accepts the full id or a unique prefix of at
+  least 4 characters, so the id shown in `text` can be pasted back. An ambiguous
+  prefix is an error listing the matches.
+- No ANSI colors when stdout is not a terminal.
+
+```bash
+rcloud sync status --output json
+# [{"id": "...", "local_path": "...", "remote_path": "...",
+#   "status": "local_changed", "action": "push", "error": null}]
+```
+
+JSON fields: `path list` has `id`, `local_path`, `remote_path`, `remote_id`,
+`hooks`, `tags`. `remote list` has `id`, `name`, `provider`, `metadata`
+(`yes`, `no`, `unknown`). `sync status` has `id`, `local_path`, `remote_path`,
+`status` (`unchanged`, `local_changed`, `remote_changed`, `diverged`,
+`never_synced`, `local_missing`, `remote_unknown`, `error`), `action` (`push`,
+`pull` or `null`) and `error`. `sync diff` has `id`, `local_path`, `baseline`,
+`error` and `changes` (`{kind, file}`). `path metadata` has `id`,
+`remote_path` and `metadata`. `remote ls` is an array of strings.
