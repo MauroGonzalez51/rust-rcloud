@@ -53,7 +53,15 @@ impl Env {
     }
 
     fn run(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_rcloud"))
+        self.run_with_stdin(args, "")
+    }
+
+    /// Like [`run`](Self::run), with `input` piped to stdin.
+    fn run_with_stdin(&self, args: &[&str], input: &str) -> Output {
+        use std::io::Write;
+        use std::process::Stdio;
+
+        let mut child = Command::new(env!("CARGO_BIN_EXE_rcloud"))
             .args(["--registry"])
             .arg(self.dir.path().join("registry.json"))
             .args(["--config"])
@@ -63,8 +71,20 @@ impl Env {
             .env("XDG_DATA_HOME", self.dir.path())
             .env("XDG_STATE_HOME", self.dir.path())
             .env("XDG_CACHE_HOME", self.dir.path())
-            .output()
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        child
+            .stdin
+            .take()
             .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+
+        child.wait_with_output().unwrap()
     }
 }
 
@@ -276,4 +296,93 @@ fn no_indicator_is_drawn_without_a_terminal() {
 
     assert!(!stderr(&out).contains('\u{1b}'), "{:?}", stderr(&out));
     assert!(!stderr(&out).contains("Checking"), "{}", stderr(&out));
+}
+
+#[test]
+fn ids_piped_to_sync_status_and_diff_resolve_prefix_and_full_id() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path()), (PATH_B, local.path())], true);
+
+    for sub in ["status", "diff"] {
+        let out = env.run_with_stdin(
+            &["sync", sub, "--path-id", "-", "--output", "json"],
+            &format!("{PATH_A}\nab12ef56\n"),
+        );
+        let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+
+        assert_eq!(value.as_array().unwrap().len(), 2, "{sub}: {value}");
+        assert_eq!(value[0]["id"], PATH_A, "{sub}");
+        assert_eq!(value[1]["id"], PATH_B, "{sub}");
+    }
+}
+
+#[test]
+fn stdin_ids_mix_with_a_literal_id() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path()), (PATH_B, local.path())], true);
+
+    let out = env.run_with_stdin(
+        &[
+            "sync",
+            "diff",
+            "--path-id",
+            "ab12cd34",
+            "--path-id",
+            "-",
+            "--output",
+            "json",
+        ],
+        "ab12ef56",
+    );
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+
+    assert_eq!(value.as_array().unwrap().len(), 2, "{value}");
+}
+
+#[test]
+fn empty_stdin_is_a_successful_no_op_with_a_notice() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    for args in [
+        vec!["sync", "--path-id", "-"],
+        vec!["sync", "status", "--path-id", "-"],
+        vec!["sync", "diff", "--path-id", "-"],
+    ] {
+        let out = env.run_with_stdin(&args, "");
+
+        assert!(out.status.success(), "{args:?}: {}", stderr(&out));
+        assert_eq!(stdout(&out), "", "{args:?}");
+        assert!(
+            stderr(&out).contains("no path ids on stdin"),
+            "{args:?}: {}",
+            stderr(&out)
+        );
+        assert!(!stderr(&out).contains("no terminal"), "{args:?}");
+    }
+}
+
+#[test]
+fn an_unknown_id_from_stdin_fails_before_anything_runs() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    let out = env.run_with_stdin(&["sync", "diff", "--path-id", "-"], "ab12cd34 ffff");
+
+    assert!(!out.status.success());
+    assert_eq!(stdout(&out), "");
+    assert!(stderr(&out).contains("does not exist"), "{}", stderr(&out));
+}
+
+#[test]
+fn batch_sync_without_a_terminal_fails_with_the_unattended_hint() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    let out = env.run(&["sync", "--path-id", PATH_A]);
+    let err = stderr(&out);
+
+    assert!(!out.status.success());
+    assert!(err.contains("sync path <ID> --direction"), "{err}");
+    assert!(!err.contains("Sync path:"), "{err}");
 }

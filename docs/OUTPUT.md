@@ -28,12 +28,20 @@ The commands that print data (`path list`, `remote list`, `remote ls`,
   `sync path <PATH_ID>`, ...) accepts the full id or a unique prefix of at
   least 4 characters, so the id shown in `text` can be pasted back. An ambiguous
   prefix is an error listing the matches.
+- `--path-id -` (on `sync`, `sync status` and `sync diff`) reads path ids from
+  stdin, one per line or separated by any whitespace, so one command can feed
+  the next. Empty stdin does nothing and succeeds, with a notice on stderr.
+  Batch `sync` still asks the direction of each path, so it needs a terminal.
 - No ANSI colors when stdout is not a terminal.
 
 ```bash
 rcloud sync status --output json
 # [{"id": "...", "local_path": "...", "remote_path": "...",
 #   "status": "local_changed", "action": "push", "error": null}]
+```
+
+```bash
+rcloud sync status --output json | jq -r '.[] | select(.status != "unchanged") | .id' | rcloud sync --path-id -
 ```
 
 JSON fields: `path list` has `id`, `local_path`, `remote_path`, `remote_id`,

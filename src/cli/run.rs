@@ -171,7 +171,10 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
 
             Commands::Sync { batch, action } => match action {
                 None => {
-                    let path_ids = resolve_paths(&context, &batch.path_ids)?;
+                    let Some(path_ids) = path_selection(&context, &batch.path_ids, &batch.tags)?
+                    else {
+                        return Ok(());
+                    };
                     sync_all(context.with_args(SyncAllArgs {
                         tags: &batch.tags,
                         path_ids: &path_ids,
@@ -181,7 +184,9 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                 }
 
                 Some(commands::sync::command::SyncCommand::Status { path_ids, tags }) => {
-                    let path_ids = resolve_paths(&context, path_ids)?;
+                    let Some(path_ids) = path_selection(&context, path_ids, tags)? else {
+                        return Ok(());
+                    };
                     sync_status(context.with_args(SyncStatusArgs {
                         path_ids: &path_ids,
                         tags,
@@ -189,7 +194,9 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                 }
 
                 Some(commands::sync::command::SyncCommand::Diff { path_ids, tags }) => {
-                    let path_ids = resolve_paths(&context, path_ids)?;
+                    let Some(path_ids) = path_selection(&context, path_ids, tags)? else {
+                        return Ok(());
+                    };
                     sync_diff(context.with_args(SyncDiffArgs {
                         path_ids: &path_ids,
                         tags,
@@ -243,14 +250,60 @@ fn resolve_path(
         .transpose()?)
 }
 
-/// Like [`resolve_path`], for every `--path-id` given.
-fn resolve_paths(context: &CommandContext, inputs: &[String]) -> anyhow::Result<Vec<String>> {
+/// The value of `--path-id` that means "read the ids from stdin".
+const STDIN_MARKER: &str = "-";
+
+/// Replaces every [`STDIN_MARKER`] in `inputs` by the whitespace-separated ids
+/// in `reader`, which is read at most once, and only when a marker is present.
+/// The flag says whether the reader was used.
+fn expand_stdin(inputs: &[String], mut reader: impl io::Read) -> io::Result<(Vec<String>, bool)> {
+    if !inputs.iter().any(|input| input == STDIN_MARKER) {
+        return Ok((inputs.to_vec(), false));
+    }
+
+    let mut piped = String::new();
+    reader.read_to_string(&mut piped)?;
+
+    let mut piped = piped.split_whitespace().map(str::to_owned);
+    let mut expanded = Vec::new();
+
+    for input in inputs {
+        if input == STDIN_MARKER {
+            // The first marker takes every id; later ones find stdin drained.
+            expanded.extend(piped.by_ref());
+        } else {
+            expanded.push(input.clone());
+        }
+    }
+
+    Ok((expanded, true))
+}
+
+/// Like [`resolve_path`], for every `--path-id` given, where `-` stands for the
+/// ids on stdin. `None` when stdin was used, gave no ids and no `--tags` came
+/// with it: the command has nothing to do, and must not fall back to asking
+/// for paths.
+fn path_selection(
+    context: &CommandContext,
+    inputs: &[String],
+    tags: &[String],
+) -> anyhow::Result<Option<Vec<String>>> {
+    let (inputs, used_stdin) =
+        expand_stdin(inputs, io::stdin().lock()).context("failed to read path ids from stdin")?;
+
+    if used_stdin && inputs.is_empty() && tags.is_empty() {
+        log_warn!("no path ids on stdin, nothing to do");
+        return Ok(None);
+    }
+
     let registry = context.with_registry()?;
 
-    Ok(inputs
-        .iter()
-        .map(|id| registry.resolve_path_id(id))
-        .collect::<Result<_, _>>()?)
+    Ok(Some(
+        inputs
+            .iter()
+            .map(|id| registry.resolve_path_id(id))
+            .collect::<Result<_, _>>()?,
+    ))
 }
 
 /// Like [`resolve_path`], for a remote id.
@@ -277,5 +330,60 @@ fn production_deps(rclone_path: &str, verbose: u8, storage_dir: std::path::PathB
         password: std::sync::Arc::new(InteractivePasswordProvider),
         metadata: std::sync::Arc::new(PromptMetadataResolver),
         storage_dir,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(values: &[&str]) -> Vec<String> {
+        values.iter().map(|v| (*v).to_owned()).collect()
+    }
+
+    #[test]
+    fn splits_stdin_on_any_whitespace() {
+        let (out, used) =
+            expand_stdin(&ids(&["-"]), "ab12\n42e3\t\tffff  0000\r\n".as_bytes()).unwrap();
+
+        assert_eq!(out, ids(&["ab12", "42e3", "ffff", "0000"]));
+        assert!(used);
+    }
+
+    #[test]
+    fn mixes_the_marker_with_literal_ids_in_place() {
+        let (out, _) = expand_stdin(&ids(&["aaaa", "-", "bbbb"]), "1111 2222".as_bytes()).unwrap();
+
+        assert_eq!(out, ids(&["aaaa", "1111", "2222", "bbbb"]));
+    }
+
+    #[test]
+    fn reads_stdin_once_for_several_markers() {
+        let (out, _) = expand_stdin(&ids(&["-", "-"]), "1111 2222".as_bytes()).unwrap();
+
+        assert_eq!(out, ids(&["1111", "2222"]));
+    }
+
+    #[test]
+    fn empty_stdin_gives_no_ids() {
+        let (out, used) = expand_stdin(&ids(&["-"]), "  \n".as_bytes()).unwrap();
+
+        assert!(out.is_empty());
+        assert!(used);
+    }
+
+    #[test]
+    fn without_a_marker_stdin_is_left_alone() {
+        struct Fails;
+        impl io::Read for Fails {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                panic!("stdin must not be read");
+            }
+        }
+
+        let (out, used) = expand_stdin(&ids(&["aaaa"]), Fails).unwrap();
+
+        assert_eq!(out, ids(&["aaaa"]));
+        assert!(!used);
     }
 }

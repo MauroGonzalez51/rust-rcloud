@@ -47,7 +47,13 @@ rcloud sync [--path-id <ID>]... [--tags tag1,tag2] [-F] [-C]
 - `sync status [--path-id <ID>]... [--tags ..]` compares the local hash, the hash of the last sync and the remote
   hash per path and prints what each needs (push, pull, diverged, ...). It
   transfers nothing. Same selection as `sync`: ids, tags, or a multi-select.
-- `sync` asks for the direction of each path, one by one.
+- `sync` asks for the direction of each path, one by one, so it needs a
+  terminal: without one it fails before syncing anything. To sync unattended use
+  `sync path <ID> --direction`. It exits non-zero when any path failed.
+- `--path-id -` (on `sync`, `sync status` and `sync diff`) reads the ids from
+  stdin, separated by whitespace, and can be mixed with literal `--path-id`
+  values. Empty stdin is a no-op that succeeds with a notice on stderr:
+  `rcloud sync status --output json | jq -r '.[] | select(.status != "unchanged") | .id' | rcloud sync --path-id -`
 
 ### Remote metadata
 
