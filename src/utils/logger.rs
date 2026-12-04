@@ -144,9 +144,10 @@ impl Logger {
         for (i, cause) in error.chain().skip(1).enumerate() {
             eprintln!(
                 "  {} {}: {}",
-                LogLevel::Debug.style().apply_to("│"),
+                LogLevel::Debug.style().for_stderr().apply_to("│"),
                 LogLevel::Debug
                     .style()
+                    .for_stderr()
                     .apply_to(format!("Caused by ({})", i + 1)),
                 cause
             );
@@ -168,12 +169,10 @@ impl Logger {
         }
 
         if to_terminal && self.should_print() {
-            let style = level.style();
+            let style = level.style().for_stderr();
 
-            match level {
-                LogLevel::Error | LogLevel::Warn => eprintln!("{}", style.apply_to(&plain)),
-                _ => println!("{}", style.apply_to(&plain)),
-            }
+            // stdout is for the data of the command, so every level goes to stderr.
+            eprintln!("{}", style.apply_to(&plain));
         }
     }
 }

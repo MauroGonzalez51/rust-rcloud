@@ -29,6 +29,7 @@ pub fn resolve_paths(
             .with_default(&all)
             .with_vim_mode(true)
             .raw_prompt()
+            .map_err(|err| crate::prompts::missing_terminal(err, "--path-id or --tags"))
             .context("failed to select paths")?
             .into_iter()
             .map(|o| registry.paths[o.index].id.clone())

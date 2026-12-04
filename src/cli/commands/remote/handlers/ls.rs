@@ -1,13 +1,22 @@
-use crate::cli::{context::CommandContext, output};
+use crate::cli::{context::CommandContext, output, progress::Progress};
 use crate::prompts::path;
 use crate::{ports::RcloneRunner, rclone::ProcessRcloneRunner};
 use anyhow::Context;
 
-fn list_and_print(rclone_path: &str, path: &str, format: output::Output) -> anyhow::Result<()> {
+fn list_and_print(
+    rclone_path: &str,
+    path: &str,
+    format: output::Output,
+    verbose: u8,
+) -> anyhow::Result<()> {
     let runner = ProcessRcloneRunner::new(rclone_path);
+    let waiting = Progress::spinner(verbose, "Listing");
+
     let entries = runner
         .list(path)
         .with_context(|| format!("failed to execute rclone ls {}", path))?;
+
+    drop(waiting);
 
     let lines: Vec<String> = entries.iter().map(ToString::to_string).collect();
 
@@ -31,14 +40,23 @@ impl<'a> Default for LocalArgs<'a> {
 
 pub fn remote_ls(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     if let Some(path) = context.local.path {
-        list_and_print(&context.global.rclone, path, context.global.output)?;
+        list_and_print(
+            &context.global.rclone,
+            path,
+            context.global.output,
+            context.global.verbose,
+        )?;
         return Ok(());
     }
 
     let path_id = match context.local.path_config {
         Some(id) => id,
-        None => &path::Prompt::path_config("Path", std::sync::Arc::clone(&context.registry))
-            .context("failed to select path")?,
+        None => &path::Prompt::path_config(
+            "Path",
+            std::sync::Arc::clone(&context.registry),
+            "--path-config or a remote path",
+        )
+        .context("failed to select path")?,
     };
 
     let binding = context.with_registry()?;
@@ -59,6 +77,7 @@ pub fn remote_ls(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         &context.global.rclone,
         &format!("{}:{}", remote_config.remote_name, path_config.remote_path),
         context.global.output,
+        context.global.verbose,
     )?;
 
     Ok(())

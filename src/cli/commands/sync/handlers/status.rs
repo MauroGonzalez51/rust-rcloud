@@ -3,6 +3,7 @@ use crate::{
     cli::{
         context::CommandContext,
         output::{self, Cell, Record, Row},
+        progress::Progress,
     },
     config::prelude::Remote,
     engine,
@@ -118,6 +119,11 @@ pub fn sync_status(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     // Feature detection may write the registry, so it runs once per remote,
     // before the parallel part.
+    let detecting = remotes
+        .iter()
+        .any(|remote| remote.supported_features.is_empty())
+        .then(|| Progress::spinner(context.global.verbose, "Detecting remote features"));
+
     let remotes: Vec<Remote> = remotes
         .into_iter()
         .map(|remote| {
@@ -129,17 +135,27 @@ pub fn sync_status(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         })
         .collect();
 
+    drop(detecting);
+
     // Hashing is CPU bound and the remote lookups wait on rclone: do every path
     // in parallel. `collect` keeps the input order for printing.
+    let checking = Progress::counter(context.global.verbose, paths.len() as u64, "Checking paths");
+
     let states: Vec<anyhow::Result<PathStatus>> = paths
         .par_iter()
-        .map(
-            |path| match remotes.iter().find(|r| r.id == path.remote_id) {
+        .map(|path| {
+            let state = match remotes.iter().find(|r| r.id == path.remote_id) {
                 None => Err(anyhow::anyhow!("remote does not exist")),
                 Some(remote) => engine::status::inspect(rclone.as_ref(), path, remote),
-            },
-        )
+            };
+
+            checking.inc();
+            state
+        })
         .collect();
+
+    // Gone before the output, so it starts on a clean line.
+    drop(checking);
 
     let records: Vec<StatusRecord> = paths
         .iter()

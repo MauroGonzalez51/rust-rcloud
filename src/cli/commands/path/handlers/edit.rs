@@ -103,8 +103,12 @@ pub fn path_edit(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let path_id = match context.local.path_id {
         Some(value) => value.clone(),
-        None => path::Prompt::path_config("Path to edit", std::sync::Arc::clone(&context.registry))
-            .context("failed to select path config")?,
+        None => path::Prompt::path_config(
+            "Path to edit",
+            std::sync::Arc::clone(&context.registry),
+            "--id",
+        )
+        .context("failed to select path config")?,
     };
 
     let current = context

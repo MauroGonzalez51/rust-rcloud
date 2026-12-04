@@ -60,8 +60,14 @@ pub fn remote_update(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         .clone()
         .unwrap_or_else(|| remote_info.remote_name.clone());
 
-    let (detected_provider, supported_features) =
-        engine::remote::Utils::detect(rclone.as_ref(), &name)?;
+    let (detected_provider, supported_features) = {
+        let _waiting = crate::cli::progress::Progress::spinner(
+            context.global.verbose,
+            "Detecting remote features",
+        );
+
+        engine::remote::Utils::detect(rclone.as_ref(), &name)?
+    };
 
     let provider = context.local.provider.clone().unwrap_or(detected_provider);
 

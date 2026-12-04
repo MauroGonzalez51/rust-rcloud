@@ -29,9 +29,13 @@ impl Prompt {
             .with_validator(inquire::validator::MinLengthValidator::new(1))
     }
 
+    /// Asks which path to use. `pass_instead` names the option or argument that
+    /// answers the question without a terminal, for the error shown when there
+    /// is none.
     pub fn path_config(
         prompt: &str,
         registry: std::sync::Arc<std::sync::Mutex<Registry>>,
+        pass_instead: &str,
     ) -> anyhow::Result<String> {
         let options: Vec<(String, String)> = registry
             .lock()
@@ -52,6 +56,7 @@ impl Prompt {
             .with_vim_mode(true)
             .with_page_size(10)
             .prompt()
+            .map_err(|err| crate::prompts::missing_terminal(err, pass_instead))
             .context("failed to create select prompt")?;
 
         let selected_id = &options

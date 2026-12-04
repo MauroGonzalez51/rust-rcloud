@@ -5,8 +5,16 @@ The contract shared by the commands that print data.
 The commands that print data (`path list`, `remote list`, `remote ls`,
 `sync status`, `sync diff`, `path metadata`) share one contract:
 
-- Only data goes to stdout. Logs, warnings, errors and prompts go to stderr, so
-  `rcloud ... | other-tool` only receives data.
+- Only data goes to stdout. Logs at every level (including `-v`, `-vv`, `-vvv`),
+  warnings, errors and prompts go to stderr, so `rcloud ... | other-tool` only
+  receives data.
+- While a command waits on rclone with nothing else to show (`sync status`,
+  `path metadata`, `remote ls`, remote feature detection), a spinner or counter
+  is drawn on stderr. It is drawn only when stderr is a terminal and hidden with
+  `-v`, so pipes, cron and CI never see it.
+- A selection that needs a terminal (`sync status` or `sync diff` without
+  `--path-id` or `--tags`, `path metadata` or `remote ls` without an id) fails
+  without one, naming what to pass.
 - `--output <text|json>` (global, default `text`). `json` prints one array of
   objects with fixed field names and nothing else; an empty result is `[]`.
 - `text` prints one aligned line per record, always in the same order: the id,

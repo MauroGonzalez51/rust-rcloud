@@ -44,9 +44,13 @@ pub fn sync_single(
 ) -> anyhow::Result<CommandContext<LocalArgs>> {
     let path_id = match context.local.path_id {
         Some(value) => value.clone(),
-        None => path::Prompt::path_config("Path", std::sync::Arc::clone(&context.registry))
-            .context("failed to select path")?
-            .clone(),
+        None => path::Prompt::path_config(
+            "Path",
+            std::sync::Arc::clone(&context.registry),
+            "the PATH_ID argument",
+        )
+        .context("failed to select path")?
+        .clone(),
     };
 
     let direction = match context.local.direction {
@@ -82,11 +86,17 @@ pub fn sync_single(
         .ok_or_else(|| anyhow::anyhow!("remote does not exists"))?
         .clone();
 
+    let detecting = remote_config.supported_features.is_empty().then(|| {
+        crate::cli::progress::Progress::spinner(context.global.verbose, "Detecting remote features")
+    });
+
     let remote_config = engine::remote::Utils::ensure_features(
         std::sync::Arc::clone(&context.registry),
         context.deps.runner.as_ref(),
         remote_config,
     );
+
+    drop(detecting);
 
     let hooks = &path_config.hooks;
 

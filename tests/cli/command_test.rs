@@ -216,3 +216,64 @@ fn sync_status_json_has_the_fixed_fields_for_every_path() {
     assert!(record["status"].is_string());
     assert!(record.get("action").is_some() && record.get("error").is_some());
 }
+
+#[test]
+fn verbose_logs_never_reach_stdout() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    for args in [
+        vec!["path", "list"],
+        vec!["remote", "list"],
+        vec!["sync", "diff", "--path-id", PATH_A],
+        vec!["sync", "status", "--path-id", PATH_A],
+    ] {
+        let mut full = vec!["-vvv"];
+        full.extend(args.iter().copied());
+        full.extend(["--output", "json"]);
+
+        let out = env.run(&full);
+
+        assert!(
+            serde_json::from_str::<serde_json::Value>(&stdout(&out)).is_ok(),
+            "{args:?} printed non-JSON on stdout: {}",
+            stdout(&out)
+        );
+        assert!(stderr(&out).contains("DEBUG"), "{args:?}: {}", stderr(&out));
+    }
+}
+
+#[test]
+fn selection_without_a_terminal_says_what_to_pass() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    for (args, hint) in [
+        (vec!["sync", "status"], "--path-id or --tags"),
+        (vec!["sync", "diff"], "--path-id or --tags"),
+        (vec!["path", "metadata"], "--id"),
+        (vec!["remote", "ls"], "--path-config"),
+    ] {
+        let out = env.run(&args);
+        let err = stderr(&out);
+
+        assert!(!out.status.success(), "{args:?}");
+        assert!(err.contains("no terminal"), "{args:?}: {err}");
+        assert!(err.contains(hint), "{args:?}: {err}");
+        assert!(
+            !err.contains("not a TTY") || err.contains("pass"),
+            "{args:?}: {err}"
+        );
+    }
+}
+
+#[test]
+fn no_indicator_is_drawn_without_a_terminal() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    let out = env.run(&["sync", "diff", "--path-id", PATH_A, "--output", "json"]);
+
+    assert!(!stderr(&out).contains('\u{1b}'), "{:?}", stderr(&out));
+    assert!(!stderr(&out).contains("Checking"), "{}", stderr(&out));
+}

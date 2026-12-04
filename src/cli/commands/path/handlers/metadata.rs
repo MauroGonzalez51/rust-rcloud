@@ -3,6 +3,7 @@ use crate::{
     cli::{
         context::CommandContext,
         output::{self, Cell, Record, Row},
+        progress::Progress,
     },
     engine, log_warn,
 };
@@ -68,7 +69,7 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let path_id = match context.local.path_id {
         Some(value) => value.clone(),
-        None => path::Prompt::path_config("Path", std::sync::Arc::clone(&context.registry))
+        None => path::Prompt::path_config("Path", std::sync::Arc::clone(&context.registry), "--id")
             .context("failed to select path config")?
             .clone(),
     };
@@ -98,6 +99,8 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     let rclone = std::sync::Arc::clone(&context.deps.runner);
 
+    let waiting = Progress::spinner(context.global.verbose, "Reading metadata");
+
     let remote = engine::remote::Utils::ensure_features(
         std::sync::Arc::clone(&context.registry),
         rclone.as_ref(),
@@ -109,8 +112,11 @@ pub fn path_metadata(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         return output::print::<MetadataRecord>(context.global.output, &[]);
     }
 
-    let Some(metadata) = engine::state::read(rclone.as_ref(), &remote, &remote_path, &shape)?
-    else {
+    let metadata = engine::state::read(rclone.as_ref(), &remote, &remote_path, &shape)?;
+
+    drop(waiting);
+
+    let Some(metadata) = metadata else {
         log_warn!("no metadata found for {}", remote_path);
         return output::print::<MetadataRecord>(context.global.output, &[]);
     };

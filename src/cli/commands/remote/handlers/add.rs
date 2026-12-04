@@ -68,8 +68,14 @@ pub fn remote_add(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         anyhow::bail!("remote '{}' is already registered", remote_name);
     }
 
-    let (detected_provider, supported_features) =
-        engine::remote::Utils::detect(rclone.as_ref(), &remote_name)?;
+    let (detected_provider, supported_features) = {
+        let _waiting = crate::cli::progress::Progress::spinner(
+            context.global.verbose,
+            "Detecting remote features",
+        );
+
+        engine::remote::Utils::detect(rclone.as_ref(), &remote_name)?
+    };
 
     let provider = context.local.provider.clone().unwrap_or(detected_provider);
 

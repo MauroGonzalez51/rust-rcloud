@@ -10,8 +10,10 @@ mod adapters;
 mod cancel;
 pub mod hooks;
 mod pickers;
+mod terminal;
 
 pub use adapters::{InteractivePasswordProvider, PromptMetadataResolver};
 pub use cancel::is_cancelled;
 pub use hooks::{HookBuilder, HookBuilderSharedConfigTrait, HookBuilderTrait};
 pub use pickers::{TagOption, path, remote, select};
+pub use terminal::missing_terminal;
