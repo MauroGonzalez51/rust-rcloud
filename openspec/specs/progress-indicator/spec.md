@@ -20,13 +20,15 @@ indicator SHALL be removed when the wait ends, leaving no line behind.
 - **WHEN** `rcloud path metadata` waits on the remote in a terminal
 - **THEN** a spinner with a short text is shown until the metadata is printed
 
-### Requirement: Transfers keep rclone's own progress
-The indicator SHALL NOT be shown during a transfer (`sync path` and batch `sync`
-push or pull), whose progress is rclone's own.
+### Requirement: Transfers show the bar or rclone's own progress
+During a transfer (`sync path` and batch `sync` push or pull), the progress SHALL
+be rcloud's bar when rclone's progress can be read and a bar may be drawn, and
+rclone's own progress otherwise. The indicator for silent waits (spinner and
+counter) SHALL NOT be drawn during a transfer.
 
 #### Scenario: Push
 - **WHEN** `rcloud sync path <ID> --direction push` uploads
-- **THEN** only rclone's progress is shown during the upload
+- **THEN** the progress shown is either rcloud's bar or rclone's own, never both and never the spinner of the silent waits
 
 ### Requirement: The indicator only draws on a terminal
 The indicator SHALL be drawn on stderr, never on stdout, and only when stderr is
