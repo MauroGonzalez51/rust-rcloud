@@ -3,12 +3,17 @@ use crate::{
 };
 use anyhow::Context;
 
-pub fn configure_setup(context: CommandContext) -> anyhow::Result<()> {
-    log_info!("checking rclone availability...");
-    match std::process::Command::new(&context.global.rclone)
-        .arg("version")
-        .output()
-    {
+#[cfg(feature = "embedded")]
+fn check_rclone(_path: &str) {
+    match crate::rclone::LibRcloneRunner::version() {
+        Ok(version) => log_success!("using the embedded rclone {}", version),
+        Err(error) => log_warn!("the embedded rclone does not answer: {error}"),
+    }
+}
+
+#[cfg(not(feature = "embedded"))]
+fn check_rclone(path: &str) {
+    match std::process::Command::new(path).arg("version").output() {
         Ok(output) if output.status.success() => {
             let version = String::from_utf8_lossy(&output.stdout);
             let first_line = version.lines().next().unwrap_or("unknown");
@@ -17,12 +22,17 @@ pub fn configure_setup(context: CommandContext) -> anyhow::Result<()> {
         _ => {
             log_warn!(
                 "rclone not found at '{}'. Make sure it's installed and accessible.",
-                &context.global.rclone
+                path
             );
 
             println!("you can download it from: https://rclone.org/downloads/");
         }
     }
+}
+
+pub fn configure_setup(context: CommandContext) -> anyhow::Result<()> {
+    log_info!("checking rclone availability...");
+    check_rclone(&context.global.rclone);
 
     let registry_path = context
         .global

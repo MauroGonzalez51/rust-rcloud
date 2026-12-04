@@ -10,7 +10,6 @@ use crate::{
     engine::EngineDeps,
     log_warn,
     prompts::{InteractivePasswordProvider, PromptMetadataResolver},
-    rclone::ProcessRcloneRunner,
     tui, use_handlers,
     utils::{LogLevel, Logger, directories, logger},
 };
@@ -323,9 +322,9 @@ fn resolve_remote(
 /// prompts, and per-path state under `storage_dir`.
 fn production_deps(rclone_path: &str, verbose: u8, storage_dir: std::path::PathBuf) -> EngineDeps {
     EngineDeps {
-        runner: std::sync::Arc::new(
-            ProcessRcloneRunner::new(rclone_path)
-                .with_observer(std::sync::Arc::new(BarObserver::new(verbose))),
+        runner: crate::rclone::runner(
+            rclone_path,
+            Some(std::sync::Arc::new(BarObserver::new(verbose))),
         ),
         password: std::sync::Arc::new(InteractivePasswordProvider),
         metadata: std::sync::Arc::new(PromptMetadataResolver),

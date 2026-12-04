@@ -1,0 +1,15 @@
+[package]
+name = "rcloud-librclone"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[features]
+# Compiles librclone with Go and links it; needs `go` and a C compiler.
+embedded = []
+
+[dev-dependencies]
+tempfile = "3.23.0"

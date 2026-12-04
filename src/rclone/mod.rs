@@ -1,8 +1,18 @@
-//! The production [`RcloneRunner`]: spawns the real `rclone` binary.
+//! The production [`RcloneRunner`]: spawns the real `rclone` binary, or with
+//! the `embedded` feature runs rclone in-process.
 
+// With `embedded` the binary never builds the process runner, which the library
+// still offers for the default build.
+#![cfg_attr(feature = "embedded", allow(dead_code))]
+
+#[cfg(feature = "embedded")]
+mod embedded;
 pub mod progress;
 
-use crate::ports::{RcloneRunner, TransferObserver};
+#[cfg(feature = "embedded")]
+pub use embedded::LibRcloneRunner;
+
+use crate::ports::{RcloneRunner, TransferObserver, TransferOutcome};
 use anyhow::Context;
 use progress::{Line, parse_line};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,6 +33,30 @@ const JSON_PROGRESS_FLAGS: &[&str] = &[
     "--stats-log-level",
     "NOTICE",
 ];
+
+/// The runner this build uses: rclone in-process with the `embedded` feature,
+/// otherwise the `rclone` binary at `path`. `observer`, when given, draws the
+/// bar of transfers.
+#[must_use]
+pub fn runner(path: &str, observer: Option<Arc<dyn TransferObserver>>) -> Arc<dyn RcloneRunner> {
+    #[cfg(feature = "embedded")]
+    {
+        let _ = path;
+        let runner = LibRcloneRunner::new();
+        Arc::new(match observer {
+            Some(observer) => runner.with_observer(observer),
+            None => runner,
+        })
+    }
+    #[cfg(not(feature = "embedded"))]
+    {
+        let runner = ProcessRcloneRunner::new(path);
+        Arc::new(match observer {
+            Some(observer) => runner.with_observer(observer),
+            None => runner,
+        })
+    }
+}
 
 /// Runs `rclone` by spawning the real binary at `path`.
 #[derive(Clone)]
@@ -91,7 +125,7 @@ impl ProcessRcloneRunner {
         &self,
         args: &[String],
         observer: &dyn TransferObserver,
-    ) -> anyhow::Result<std::process::ExitStatus> {
+    ) -> anyhow::Result<TransferOutcome> {
         let mut child = std::process::Command::new(&self.path)
             .args(args)
             .stderr(std::process::Stdio::piped())
@@ -129,7 +163,7 @@ impl ProcessRcloneRunner {
             }
         }
 
-        Ok(status)
+        Ok(TransferOutcome::new(status.success()))
     }
 }
 
@@ -140,7 +174,7 @@ impl RcloneRunner for ProcessRcloneRunner {
         dst: &str,
         metadata: &[(&str, &str)],
         overwrite: bool,
-    ) -> anyhow::Result<std::process::ExitStatus> {
+    ) -> anyhow::Result<TransferOutcome> {
         // `copyto` preserves the destination name for a single file; `copy`
         // mirrors a directory's contents.
         let verb = match std::path::Path::new(src).is_file() {
@@ -184,10 +218,12 @@ impl RcloneRunner for ProcessRcloneRunner {
             return self.transfer_with_bar(&args, observer.as_ref());
         }
 
-        std::process::Command::new(&self.path)
+        let status = std::process::Command::new(&self.path)
             .args(&args)
             .status()
-            .context("failed to spawn rclone process")
+            .context("failed to spawn rclone process")?;
+
+        Ok(TransferOutcome::new(status.success()))
     }
 
     fn metadata(&self, remote_path: &str) -> anyhow::Result<Option<BTreeMap<String, String>>> {

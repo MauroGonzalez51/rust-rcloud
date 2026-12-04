@@ -56,6 +56,23 @@ talk to cloud providers directly. Before using rcloud:
 2. Configure your remotes in rclone itself (`rclone config`). rcloud references
    those remotes by name.
 
+### Without an rclone install (embedded build)
+
+rcloud can carry rclone inside its own binary, so nothing needs installing.
+Build it with the `embedded` feature:
+
+```bash
+cargo build --release --features embedded
+```
+
+This needs [Go](https://go.dev/dl/) and a C compiler, plus network access on the
+first build to fetch rclone's Go modules. The embedded rclone version is the one
+in `rclone/go.mod`; to bump it run `go get github.com/rclone/rclone@<version>`
+in `rclone/`, commit `go.mod` and `go.sum`, and rebuild. It builds only for the
+machine it runs on (no cross-compiling), and the binary grows to about 90 MB.
+Your remotes still come from your rclone config. Without the feature, rcloud
+keeps using the `rclone` binary as described above.
+
 Verify your setup at any time:
 
 ```bash

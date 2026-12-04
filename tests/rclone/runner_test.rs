@@ -78,7 +78,7 @@ impl Fixture {
             }))
     }
 
-    fn transfer(&self, runner: &ProcessRcloneRunner) -> std::process::ExitStatus {
+    fn transfer(&self, runner: &ProcessRcloneRunner) -> rcloud::TransferOutcome {
         runner
             .transfer(
                 &self.dir.path().join("src").to_string_lossy(),

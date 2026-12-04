@@ -1416,6 +1416,7 @@ dependencies = [
  "rand",
  "ratatui",
  "rayon",
+ "rcloud-librclone",
  "regex",
  "rust-embed",
  "serde",
@@ -1430,6 +1431,15 @@ dependencies = [
  "walkdir",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "rcloud-librclone"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

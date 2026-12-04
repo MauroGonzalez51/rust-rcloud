@@ -4,7 +4,7 @@
 //! encryption and backup hooks, which in production prompt for a password and
 //! shell out to `rclone`) without a terminal or a real `rclone` binary.
 
-use rcloud::{HookDependencies, PasswordProvider, RcloneRunner};
+use rcloud::{HookDependencies, PasswordProvider, RcloneRunner, TransferOutcome};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -141,7 +141,7 @@ impl RcloneRunner for MockRcloneRunner {
         dst: &str,
         metadata: &[(&str, &str)],
         overwrite: bool,
-    ) -> anyhow::Result<std::process::ExitStatus> {
+    ) -> anyhow::Result<TransferOutcome> {
         self.assert_allowed("transfer");
         self.record(&["transfer", src, dst]);
 
@@ -176,7 +176,7 @@ impl RcloneRunner for MockRcloneRunner {
         });
 
         if self.failing_transfer == Some(self.transfers.lock().unwrap().len()) {
-            return Ok(failure_status());
+            return Ok(TransferOutcome::new(false));
         }
 
         if !self.download_files.is_empty() && Path::new(dst).is_dir() {
@@ -187,7 +187,7 @@ impl RcloneRunner for MockRcloneRunner {
             }
         }
 
-        Ok(success_status())
+        Ok(TransferOutcome::new(true))
     }
 
     fn metadata(
@@ -285,37 +285,4 @@ pub fn default_test_dependencies() -> HookDependencies {
         Arc::new(MockRcloneRunner::new()),
         Arc::new(MockPasswordProvider::new("")),
     )
-}
-
-/// A successful `ExitStatus` portable across platforms.
-fn failure_status() -> std::process::ExitStatus {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        std::process::ExitStatus::from_raw(1 << 8)
-    }
-    #[cfg(not(unix))]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "exit 1"])
-            .status()
-            .unwrap()
-    }
-}
-
-fn success_status() -> std::process::ExitStatus {
-    // Spawning `true`/cmd is the simplest portable way to obtain a real
-    // successful ExitStatus without platform-specific from_raw.
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        std::process::ExitStatus::from_raw(0)
-    }
-    #[cfg(not(unix))]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "exit 0"])
-            .status()
-            .expect("failed to produce success status")
-    }
 }

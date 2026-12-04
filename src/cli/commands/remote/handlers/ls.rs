@@ -1,6 +1,5 @@
 use crate::cli::{context::CommandContext, output, progress::Progress};
 use crate::prompts::path;
-use crate::{ports::RcloneRunner, rclone::ProcessRcloneRunner};
 use anyhow::Context;
 
 fn list_and_print(
@@ -9,7 +8,7 @@ fn list_and_print(
     format: output::Output,
     verbose: u8,
 ) -> anyhow::Result<()> {
-    let runner = ProcessRcloneRunner::new(rclone_path);
+    let runner = crate::rclone::runner(rclone_path, None);
     let waiting = Progress::spinner(verbose, "Listing");
 
     let entries = runner

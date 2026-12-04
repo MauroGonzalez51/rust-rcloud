@@ -12,59 +12,75 @@ use std::collections::{BTreeMap, BTreeSet};
 /// every rclone-specific string, flag, and environment variable in one place
 /// (the production implementation) instead of scattered across call sites.
 pub trait RcloneRunner: Send + Sync {
-    /// Transfers `src` to `dst`, inheriting stdout so `rclone`'s live progress
-    /// is visible. Uses `copyto` for files and `copy` for directories. The
-    /// fixed transfer flags (`--progress --checksum --transfers=8
-    /// --checkers=16`) are applied internally. Each `(key, value)` in
-    /// `metadata` is stored as user metadata on the uploaded object (empty
-    /// means no metadata flags are passed). With `overwrite`, an identical
-    /// destination is rewritten instead of skipped, so changed metadata lands
-    /// on it.
+    /// Transfers `src` to `dst`: a single file keeps its destination name, a
+    /// directory has its contents mirrored. Fixed transfer settings (checksum
+    /// comparison, parallelism) are applied by the implementation. Each
+    /// `(key, value)` in `metadata` is stored as user metadata on the uploaded
+    /// object (empty means none). With `overwrite`, an identical destination is
+    /// rewritten instead of skipped, so changed metadata lands on it.
+    ///
+    /// A transfer that ran and failed is `Ok` with an unsuccessful outcome; `Err`
+    /// means rclone could not be run at all.
     fn transfer(
         &self,
         src: &str,
         dst: &str,
         metadata: &[(&str, &str)],
         overwrite: bool,
-    ) -> anyhow::Result<std::process::ExitStatus>;
+    ) -> anyhow::Result<TransferOutcome>;
 
-    /// Reads the metadata of the single object at `remote_path` via
-    /// `lsjson --metadata`. Returns `Ok(None)` when the object does not exist
+    /// Reads the metadata of the single object at `remote_path`. Returns `Ok(None)` when the object does not exist
     /// or the remote reports no metadata.
     fn metadata(&self, remote_path: &str) -> anyhow::Result<Option<BTreeMap<String, String>>>;
 
-    /// Copies `src` to `dst` silently (captured, no progress). Returns
-    /// `Ok(true)` when the copy succeeded and `Ok(false)` when the source did
-    /// not exist (rclone exited non-zero). Used for remote backup replicas.
+    /// Copies `src` to `dst` silently (no progress). Returns `Ok(true)` when
+    /// the copy succeeded and `Ok(false)` when it did not, e.g. the source does
+    /// not exist. Used for remote backup replicas.
     fn copy_to(&self, src: &str, dst: &str) -> anyhow::Result<bool>;
 
-    /// Lists the remotes configured in rclone as `(name, provider)` pairs, via
-    /// `listremotes --long`. The names carry no trailing colon.
+    /// Lists the remotes configured in rclone as `(name, provider)` pairs. The names carry no trailing colon.
     fn list_remotes(&self) -> anyhow::Result<Vec<(String, String)>>;
 
-    /// Reads the features the backend of `remote_name` reports as supported,
-    /// via `backend features`. Only the names of features set to `true` are
+    /// Reads the features the backend of `remote_name` reports as supported. Only the names of features set to `true` are
     /// returned.
     fn features(&self, remote_name: &str) -> anyhow::Result<BTreeSet<String>>;
 
-    /// Lists entries under `remote_path` via `lsf`, one entry per returned
-    /// line. Returns an empty vector when the path does not exist. The caller
-    /// parses or displays the lines.
+    /// Lists the entries under `remote_path`, one string per entry. Returns an
+    /// empty vector when the path does not exist. The caller parses or displays
+    /// them.
     fn list(&self, remote_path: &str) -> anyhow::Result<Vec<String>>;
 
-    /// Deletes `remote_path` via `purge` (with the drive trash disabled). A
-    /// failed deletion is logged, not fatal; only a spawn failure returns an
-    /// error.
+    /// Deletes `remote_path` and everything under it, bypassing the drive trash.
+    /// A failed deletion is logged, not fatal; only a failure to run rclone
+    /// returns an error.
     fn purge(&self, remote_path: &str) -> anyhow::Result<()>;
 
-    /// Deletes the single object at `remote_path` via `deletefile`. The drive
-    /// trash stays enabled, so a wrong deletion is recoverable. A failed
-    /// deletion is logged, not fatal; only a spawn failure returns an error.
+    /// Deletes the single object at `remote_path`. The drive trash stays
+    /// enabled, so a wrong deletion is recoverable. A failed deletion is logged,
+    /// not fatal; only a failure to run rclone returns an error.
     fn delete_file(&self, remote_path: &str) -> anyhow::Result<()>;
 
-    /// Reads the whole content of the single file at `remote_path` via `cat`.
-    /// Returns `Ok(None)` when the file does not exist.
+    /// Reads the whole content of the single file at `remote_path`. Returns `Ok(None)` when the file does not exist.
     fn read_file(&self, remote_path: &str) -> anyhow::Result<Option<Vec<u8>>>;
+}
+
+/// How a finished transfer ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TransferOutcome {
+    success: bool,
+}
+
+impl TransferOutcome {
+    #[must_use]
+    pub fn new(success: bool) -> Self {
+        Self { success }
+    }
+
+    /// Whether every file was transferred.
+    #[must_use]
+    pub fn success(self) -> bool {
+        self.success
+    }
 }
 
 /// How far a transfer has got, as `rclone` reports it.

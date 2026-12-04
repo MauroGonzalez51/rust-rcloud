@@ -31,7 +31,7 @@ pub mod utils;
 
 pub use config::prelude::*;
 pub use hooks::prelude::*;
-pub use ports::{MetadataResolver, PasswordProvider, RcloneRunner};
+pub use ports::{MetadataResolver, PasswordProvider, RcloneRunner, TransferOutcome};
 pub use prompts::{
     HookBuilder, HookBuilderSharedConfigTrait, HookBuilderTrait, InteractivePasswordProvider,
 };
