@@ -4,6 +4,7 @@ use crate::cli::commands::{
     remote::command::RemoteCommand,
     sync::command::{SyncBatchArgs, SyncCommand},
 };
+use crate::cli::output::Output;
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
@@ -18,6 +19,16 @@ pub struct GlobalParameters {
         global = true,
     )]
     pub verbose: u8,
+
+    #[arg(
+        long,
+        value_enum,
+        default_value_t = Output::Text,
+        help = "Output format of the commands that print data",
+        help_heading = "GLOBAL OPTIONS",
+        global = true,
+    )]
+    pub output: Output,
 
     #[arg(
         short = 'c',

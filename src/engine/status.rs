@@ -25,6 +25,30 @@ pub enum PathStatus {
     RemoteUnknown,
 }
 
+impl PathStatus {
+    /// Stable name of the status, as `sync status --output json` reports it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Unchanged => "unchanged",
+            Self::LocalChanged => "local_changed",
+            Self::RemoteChanged => "remote_changed",
+            Self::Diverged => "diverged",
+            Self::NeverSynced => "never_synced",
+            Self::LocalMissing => "local_missing",
+            Self::RemoteUnknown => "remote_unknown",
+        }
+    }
+
+    /// The sync direction that resolves the status, when there is exactly one.
+    pub fn action(&self) -> Option<&'static str> {
+        match self {
+            Self::LocalChanged | Self::NeverSynced => Some("push"),
+            Self::RemoteChanged | Self::LocalMissing => Some("pull"),
+            Self::Unchanged | Self::Diverged | Self::RemoteUnknown => None,
+        }
+    }
+}
+
 pub fn classify(
     local: Option<&str>,
     stored: Option<&str>,

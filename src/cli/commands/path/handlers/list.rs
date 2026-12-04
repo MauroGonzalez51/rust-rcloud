@@ -1,38 +1,59 @@
-use crate::{cli::context::CommandContext, log_warn};
+use crate::{
+    cli::{
+        context::CommandContext,
+        output::{self, Cell, Record, Row},
+    },
+    log_warn,
+};
 use console::Style;
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct PathRecord {
+    id: String,
+    local_path: String,
+    remote_path: String,
+    remote_id: String,
+    hooks: usize,
+    tags: Vec<String>,
+}
+
+impl Record for PathRecord {
+    fn row(&self) -> Row {
+        Row {
+            id: self.id.clone(),
+            subject: Cell::plain(format!("{} -> {}", self.local_path, self.remote_path)),
+            state: Cell::new(format!("{} hooks", self.hooks), Style::new().magenta()),
+            detail: match self.tags.is_empty() {
+                true => Cell::default(),
+                false => Cell::new(
+                    format!("tags: {}", self.tags.join(", ")),
+                    Style::new().dim().italic(),
+                ),
+            },
+            ..Row::default()
+        }
+    }
+}
 
 pub fn path_list(context: CommandContext) -> anyhow::Result<()> {
-    if context.with_registry()?.paths.is_empty() {
+    let records: Vec<PathRecord> = context
+        .with_registry()?
+        .paths
+        .iter()
+        .map(|path| PathRecord {
+            id: path.id.clone(),
+            local_path: path.local_path.clone(),
+            remote_path: path.remote_path.clone(),
+            remote_id: path.remote_id.clone(),
+            hooks: path.hooks.pull.len() + path.hooks.push.len(),
+            tags: path.tags.clone(),
+        })
+        .collect();
+
+    if records.is_empty() {
         log_warn!("no paths configured");
-        return Ok(());
     }
 
-    let idx_style = Style::new().bold().cyan();
-    let local_style = Style::new().green();
-    let arrow_style = Style::new().bold().yellow();
-    let remote_style = Style::new().blue();
-    let hooks_style = Style::new().bold().magenta();
-    let tags_style = Style::new().dim().italic();
-
-    for (i, path) in context.with_registry()?.paths.iter().enumerate() {
-        let tags_display = match path.tags.is_empty() {
-            true => String::new(),
-            false => format!(" [tags: {}]", path.tags.join(", ")),
-        };
-
-        println!(
-            "{} {} {} {} {}{}",
-            idx_style.apply_to(format!("> {}.", i + 1)),
-            local_style.apply_to(&path.local_path),
-            arrow_style.apply_to("->"),
-            remote_style.apply_to(&path.remote_path),
-            hooks_style.apply_to(format!(
-                "[{} Hook(s)]",
-                path.hooks.pull.len() + path.hooks.push.len()
-            )),
-            tags_style.apply_to(tags_display),
-        );
-    }
-
-    Ok(())
+    output::print(context.global.output, &records)
 }

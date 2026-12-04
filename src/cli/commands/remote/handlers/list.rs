@@ -1,40 +1,59 @@
-use crate::cli::context::CommandContext;
+use crate::{
+    cli::{
+        context::CommandContext,
+        output::{self, Cell, Record, Row},
+    },
+    log_warn,
+};
 use console::Style;
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct RemoteRecord {
+    id: String,
+    name: String,
+    provider: String,
+    /// `yes`, `no` or `unknown` (features never detected).
+    metadata: &'static str,
+}
+
+impl Record for RemoteRecord {
+    fn row(&self) -> Row {
+        Row {
+            id: self.id.clone(),
+            subject: Cell::new(
+                format!("{} ({})", self.name, self.provider),
+                Style::new().green(),
+            ),
+            state: Cell::new(format!("metadata: {}", self.metadata), Style::new().dim()),
+            ..Row::default()
+        }
+    }
+}
 
 pub fn remote_list(context: CommandContext) -> anyhow::Result<()> {
-    let remote_name = Style::new().bold().green();
-    let remote_provider = Style::new().italic();
-    let remote_id = Style::new().underlined();
+    let records: Vec<RemoteRecord> = context
+        .with_registry()?
+        .remotes
+        .iter()
+        .map(|remote| RemoteRecord {
+            id: remote.id.clone(),
+            name: remote.remote_name.clone(),
+            provider: remote.provider.clone(),
+            metadata: match (
+                remote.supported_features.is_empty(),
+                remote.supports_metadata(),
+            ) {
+                (true, _) => "unknown",
+                (false, true) => "yes",
+                (false, false) => "no",
+            },
+        })
+        .collect();
 
-    if context.with_registry()?.remotes.is_empty() {
-        println!(
-            "{}",
-            Style::new()
-                .bold()
-                .yellow()
-                .apply_to("[ WARN ] no remotes were found")
-        )
+    if records.is_empty() {
+        log_warn!("no remotes were found");
     }
 
-    for (i, remote) in context.with_registry()?.remotes.iter().enumerate() {
-        let metadata = match (
-            remote.supported_features.is_empty(),
-            remote.supports_metadata(),
-        ) {
-            (true, _) => "metadata: unknown",
-            (false, true) => "metadata: yes",
-            (false, false) => "metadata: no",
-        };
-
-        println!(
-            "> {}. {} ({}) [id: {}] {}",
-            i + 1,
-            remote_name.apply_to(&remote.remote_name),
-            remote_provider.apply_to(&remote.provider),
-            remote_id.apply_to(&remote.id),
-            Style::new().dim().apply_to(metadata)
-        )
-    }
-
-    Ok(())
+    output::print(context.global.output, &records)
 }

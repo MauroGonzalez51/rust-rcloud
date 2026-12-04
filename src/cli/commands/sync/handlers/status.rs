@@ -1,10 +1,85 @@
 use crate::prompts::select;
 use crate::{
-    cli::context::CommandContext, config::prelude::Remote, engine, engine::status::PathStatus,
+    cli::{
+        context::CommandContext,
+        output::{self, Cell, Record, Row},
+    },
+    config::prelude::Remote,
+    engine,
+    engine::status::PathStatus,
     log_warn,
 };
 use console::Style;
 use rayon::prelude::*;
+use serde::Serialize;
+
+#[derive(Serialize)]
+struct StatusRecord {
+    id: String,
+    local_path: String,
+    remote_path: String,
+    /// A `PathStatus` name, or `error` when inspecting the path failed.
+    status: &'static str,
+    /// `push`, `pull`, or none when no single direction resolves the status.
+    action: Option<&'static str>,
+    error: Option<String>,
+    #[serde(skip)]
+    style: Style,
+    #[serde(skip)]
+    note: &'static str,
+}
+
+impl Record for StatusRecord {
+    fn row(&self) -> Row {
+        let detail = match (&self.error, self.action) {
+            (Some(error), _) => error.clone(),
+            (None, Some(action)) => action.to_string(),
+            (None, None) => self.note.to_string(),
+        };
+
+        Row {
+            id: self.id.clone(),
+            subject: Cell::plain(format!("{} -> {}", self.local_path, self.remote_path)),
+            state: Cell::new(self.status.replace('_', " "), self.style.clone()),
+            detail: Cell::new(detail, Style::new().dim()),
+            ..Row::default()
+        }
+    }
+}
+
+fn record(
+    path: &crate::config::prelude::PathConfig,
+    state: anyhow::Result<PathStatus>,
+) -> StatusRecord {
+    let (status, action, error, style, note) = match state {
+        Ok(state) => {
+            let (style, note) = match state {
+                PathStatus::Unchanged => (Style::new().green(), ""),
+                PathStatus::LocalChanged | PathStatus::RemoteChanged => (Style::new().yellow(), ""),
+                PathStatus::Diverged => (Style::new().red(), "both changed since last sync"),
+                PathStatus::NeverSynced | PathStatus::LocalMissing => (Style::new().cyan(), ""),
+                PathStatus::RemoteUnknown => (
+                    Style::new().dim(),
+                    "no remote hash; local matches last sync",
+                ),
+            };
+
+            (state.as_str(), state.action(), None, style, note)
+        }
+        Err(err) => ("error", None, Some(err.to_string()), Style::new().red(), ""),
+    };
+
+    StatusRecord {
+        id: path.id.clone(),
+        local_path: path.local_path.clone(),
+        remote_path: path.remote_path.clone(),
+        status,
+        action,
+        error,
+        style,
+        note,
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct LocalArgs<'a> {
@@ -36,7 +111,7 @@ pub fn sync_status(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
 
     if paths.is_empty() {
         log_warn!("no paths to check");
-        return Ok(());
+        return output::print::<StatusRecord>(context.global.output, &[]);
     }
 
     let rclone = std::sync::Arc::clone(&context.deps.runner);
@@ -66,38 +141,11 @@ pub fn sync_status(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
         )
         .collect();
 
-    for (path, state) in paths.iter().zip(states) {
-        let (label, style, hint) = match state {
-            Ok(PathStatus::Unchanged) => ("unchanged", Style::new().green(), String::new()),
-            Ok(PathStatus::LocalChanged) => ("local changed", Style::new().yellow(), "push".into()),
-            Ok(PathStatus::RemoteChanged) => {
-                ("remote changed", Style::new().yellow(), "pull".into())
-            }
-            Ok(PathStatus::Diverged) => (
-                "diverged",
-                Style::new().red(),
-                "both changed since last sync".into(),
-            ),
-            Ok(PathStatus::NeverSynced) => ("never synced", Style::new().cyan(), "push".into()),
-            Ok(PathStatus::LocalMissing) => ("local missing", Style::new().cyan(), "pull".into()),
-            Ok(PathStatus::RemoteUnknown) => (
-                "remote unknown",
-                Style::new().dim(),
-                "no remote hash; local matches last sync".into(),
-            ),
-            Err(err) => ("error", Style::new().red(), err.to_string()),
-        };
+    let records: Vec<StatusRecord> = paths
+        .iter()
+        .zip(states)
+        .map(|(path, state)| record(path, state))
+        .collect();
 
-        println!(
-            "{:<15} {} -> {}  {}",
-            style.apply_to(label),
-            path.local_path,
-            path.remote_path,
-            Style::new()
-                .dim()
-                .apply_to(format!("[{}] {}", path.id, hint))
-        );
-    }
-
-    Ok(())
+    output::print(context.global.output, &records)
 }

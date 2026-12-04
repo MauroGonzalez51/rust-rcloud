@@ -1,0 +1,218 @@
+//! The `rcloud` binary end to end for the commands that print data: the
+//! output contract (stdout is data, `--output`, short ids, id prefixes).
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+const REMOTE: &str = "42e3839a-3711-4bfc-81fa-3ba0f0e2c979";
+const PATH_A: &str = "ab12cd34-0000-4000-8000-000000000001";
+const PATH_B: &str = "ab12ef56-0000-4000-8000-000000000002";
+
+fn hook_lists() -> serde_json::Value {
+    serde_json::json!({ "push": [], "pull": [] })
+}
+
+fn entry(id: &str, local: &str) -> serde_json::Value {
+    serde_json::json!({
+        "id": id,
+        "remote_id": REMOTE,
+        "local_path": local,
+        "remote_path": "docs",
+        "tags": ["work"],
+        "hooks": hook_lists(),
+    })
+}
+
+/// A registry file and an isolated config home, so the test never touches the
+/// user's own files.
+struct Env {
+    dir: tempfile::TempDir,
+}
+
+impl Env {
+    fn new(paths: &[(&str, &Path)], remotes: bool) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+
+        let registry = serde_json::json!({
+            "remotes": if remotes {
+                vec![serde_json::json!({
+                    "id": REMOTE,
+                    "remote_name": "drive",
+                    "provider": "drive",
+                    "supported_features": ["UserMetadata", "ReadMetadata", "WriteMetadata"],
+                })]
+            } else {
+                vec![]
+            },
+            "paths": paths.iter().map(|(id, local)| entry(id, &local.to_string_lossy())).collect::<Vec<_>>(),
+        });
+
+        std::fs::write(dir.path().join("registry.json"), registry.to_string()).unwrap();
+
+        Self { dir }
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_rcloud"))
+            .args(["--registry"])
+            .arg(self.dir.path().join("registry.json"))
+            .args(["--config"])
+            .arg(self.dir.path().join("rcloud.toml"))
+            .args(args)
+            .env("XDG_CONFIG_HOME", self.dir.path())
+            .env("XDG_DATA_HOME", self.dir.path())
+            .env("XDG_STATE_HOME", self.dir.path())
+            .env("XDG_CACHE_HOME", self.dir.path())
+            .output()
+            .unwrap()
+    }
+}
+
+fn stdout(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn stderr(out: &Output) -> String {
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+#[test]
+fn path_list_json_has_the_fixed_fields_and_the_full_id() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    let out = env.run(&["path", "list", "--output", "json"]);
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+
+    assert!(out.status.success());
+    assert_eq!(value[0]["id"], PATH_A);
+    assert_eq!(value[0]["remote_id"], REMOTE);
+    assert_eq!(value[0]["remote_path"], "docs");
+    assert_eq!(value[0]["hooks"], 0);
+    assert_eq!(value[0]["tags"][0], "work");
+    assert!(value[0].get("local_path").is_some());
+}
+
+#[test]
+fn path_list_text_starts_with_the_short_id_and_has_no_ansi() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    let out = stdout(&env.run(&["path", "list"]));
+
+    assert!(out.starts_with("ab12cd34  "), "{out}");
+    assert!(!out.contains('\u{1b}'), "{out:?}");
+}
+
+#[test]
+fn remote_list_json_has_the_fixed_fields() {
+    let env = Env::new(&[], true);
+
+    let out = env.run(&["remote", "list", "--output", "json"]);
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+
+    assert_eq!(value[0]["id"], REMOTE);
+    assert_eq!(value[0]["name"], "drive");
+    assert_eq!(value[0]["provider"], "drive");
+    assert_eq!(value[0]["metadata"], "yes");
+}
+
+#[test]
+fn empty_remote_list_warns_on_stderr_and_leaves_stdout_empty() {
+    let env = Env::new(&[], false);
+
+    let out = env.run(&["remote", "list"]);
+
+    assert_eq!(stdout(&out), "");
+    assert!(stderr(&out).contains("no remotes"), "{}", stderr(&out));
+}
+
+#[test]
+fn empty_json_list_is_an_empty_array_with_the_notice_on_stderr() {
+    let env = Env::new(&[], false);
+
+    let out = env.run(&["path", "list", "--output", "json"]);
+
+    assert_eq!(stdout(&out).trim(), "[]");
+    assert!(stderr(&out).contains("no paths"), "{}", stderr(&out));
+}
+
+#[test]
+fn invalid_output_value_is_a_usage_error() {
+    let env = Env::new(&[], false);
+
+    let out = env.run(&["path", "list", "--output", "yaml"]);
+
+    assert!(!out.status.success());
+    assert_eq!(stdout(&out), "");
+}
+
+#[test]
+fn sync_diff_json_reports_a_path_without_baseline() {
+    let local = tempfile::tempdir().unwrap();
+    std::fs::write(local.path().join("a.txt"), "a").unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    let out = env.run(&["sync", "diff", "--path-id", PATH_A, "--output", "json"]);
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+
+    assert_eq!(value[0]["id"], PATH_A);
+    assert_eq!(value[0]["baseline"], false);
+    assert_eq!(value[0]["error"], serde_json::Value::Null);
+    assert_eq!(value[0]["changes"], serde_json::json!([]));
+}
+
+#[test]
+fn id_options_accept_a_unique_prefix() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    let out = env.run(&["sync", "diff", "--path-id", "ab12", "--output", "json"]);
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(value[0]["id"], PATH_A);
+}
+
+#[test]
+fn ambiguous_prefix_fails_and_lists_the_candidates() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path()), (PATH_B, local.path())], true);
+
+    let out = env.run(&["sync", "diff", "--path-id", "ab12"]);
+
+    assert!(!out.status.success());
+    assert_eq!(stdout(&out), "");
+    assert!(stderr(&out).contains(PATH_A) && stderr(&out).contains(PATH_B));
+}
+
+#[test]
+fn unknown_and_too_short_prefixes_fail() {
+    let local = tempfile::tempdir().unwrap();
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    let unknown = env.run(&["sync", "diff", "--path-id", "ffff"]);
+    assert!(!unknown.status.success());
+    assert!(stderr(&unknown).contains("does not exist"));
+
+    let short = env.run(&["sync", "diff", "--path-id", "ab1"]);
+    assert!(!short.status.success());
+    assert!(stderr(&short).contains("at least 4"));
+}
+
+#[test]
+fn sync_status_json_has_the_fixed_fields_for_every_path() {
+    let local = tempfile::tempdir().unwrap();
+    // rclone is unavailable or does not know the `drive` remote here, so the
+    // path may report `error`; the shape is the same whatever the status.
+    let env = Env::new(&[(PATH_A, local.path())], true);
+
+    let out = env.run(&["sync", "status", "--path-id", PATH_A, "--output", "json"]);
+    let value: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    let record = &value[0];
+
+    assert_eq!(record["id"], PATH_A);
+    assert_eq!(record["remote_path"], "docs");
+    assert!(record["status"].is_string());
+    assert!(record.get("action").is_some() && record.get("error").is_some());
+}

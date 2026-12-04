@@ -1,6 +1,7 @@
 use crate::{
     cli::{
         commands,
+        context::CommandContext,
         parser::{Cli, Commands},
     },
     command_context,
@@ -101,15 +102,25 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                 }
 
                 commands::remote::command::RemoteCommand::Remove { id } => {
-                    remote_remove(context.with_args(RemoteRemoveArgs { id }))?
+                    let id = resolve_remote(&context, id)?;
+                    remote_remove(context.with_args(RemoteRemoveArgs { id: &id }))?
                 }
 
                 commands::remote::command::RemoteCommand::Update { id, name, provider } => {
-                    remote_update(context.with_args(RemoteUpdateArgs { id, name, provider }))?;
+                    let id = resolve_remote(&context, id)?;
+                    remote_update(context.with_args(RemoteUpdateArgs {
+                        id: &id,
+                        name,
+                        provider,
+                    }))?;
                 }
 
                 commands::remote::command::RemoteCommand::Ls { path, path_config } => {
-                    remote_ls(context.with_args(RemoteLsArgs { path, path_config }))?;
+                    let path_config = resolve_path(&context, path_config)?;
+                    remote_ls(context.with_args(RemoteLsArgs {
+                        path,
+                        path_config: &path_config,
+                    }))?;
                 }
             },
 
@@ -123,23 +134,27 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                     local_path,
                     remote_path,
                 } => {
+                    let remote_id = resolve_remote(&context, remote_id)?;
                     path_add(context.with_args(PathAddArgs {
-                        remote_id,
+                        remote_id: &remote_id,
                         local_path,
                         remote_path,
                     }))?;
                 }
 
                 commands::path::command::PathCommand::Edit { id } => {
-                    path_edit(context.with_args(PathEditArgs { path_id: id }))?;
+                    let id = resolve_path(&context, id)?;
+                    path_edit(context.with_args(PathEditArgs { path_id: &id }))?;
                 }
 
                 commands::path::command::PathCommand::Remove { id } => {
-                    path_remove(context.with_args(PathRemoveArgs { path_id: id }))?;
+                    let id = resolve_path(&context, id)?;
+                    path_remove(context.with_args(PathRemoveArgs { path_id: &id }))?;
                 }
 
                 commands::path::command::PathCommand::Metadata { id, all } => {
-                    path_metadata(context.with_args(PathMetadataArgs { path_id: id, all }))?;
+                    let id = resolve_path(&context, id)?;
+                    path_metadata(context.with_args(PathMetadataArgs { path_id: &id, all }))?;
                 }
             },
 
@@ -151,20 +166,29 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
 
             Commands::Sync { batch, action } => match action {
                 None => {
+                    let path_ids = resolve_paths(&context, &batch.path_ids)?;
                     sync_all(context.with_args(SyncAllArgs {
                         tags: &batch.tags,
-                        path_ids: &batch.path_ids,
+                        path_ids: &path_ids,
                         force: if batch.force { &Some(true) } else { &None },
                         clean: if batch.clean { &Some(true) } else { &None },
                     }))?;
                 }
 
                 Some(commands::sync::command::SyncCommand::Status { path_ids, tags }) => {
-                    sync_status(context.with_args(SyncStatusArgs { path_ids, tags }))?;
+                    let path_ids = resolve_paths(&context, path_ids)?;
+                    sync_status(context.with_args(SyncStatusArgs {
+                        path_ids: &path_ids,
+                        tags,
+                    }))?;
                 }
 
                 Some(commands::sync::command::SyncCommand::Diff { path_ids, tags }) => {
-                    sync_diff(context.with_args(SyncDiffArgs { path_ids, tags }))?;
+                    let path_ids = resolve_paths(&context, path_ids)?;
+                    sync_diff(context.with_args(SyncDiffArgs {
+                        path_ids: &path_ids,
+                        tags,
+                    }))?;
                 }
 
                 Some(commands::sync::command::SyncCommand::Path {
@@ -175,10 +199,11 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
                     metadata,
                 }) => {
                     let metadata = (!metadata.is_empty()).then(|| metadata.clone());
+                    let path_id = resolve_path(&context, path_id)?;
 
                     sync_single(context.with_args(SyncSingleArgs {
                         direction,
-                        path_id,
+                        path_id: &path_id,
                         force: if *force { &Some(true) } else { &None },
                         clean: if *clean { &Some(true) } else { &None },
                         metadata: &metadata,
@@ -198,6 +223,42 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
     }
 
     Ok(())
+}
+
+/// The full id of the path `input` names, or `None` when none was given.
+fn resolve_path(
+    context: &CommandContext,
+    input: &Option<String>,
+) -> anyhow::Result<Option<String>> {
+    let registry = context.with_registry()?;
+
+    Ok(input
+        .as_deref()
+        .map(|id| registry.resolve_path_id(id))
+        .transpose()?)
+}
+
+/// Like [`resolve_path`], for every `--path-id` given.
+fn resolve_paths(context: &CommandContext, inputs: &[String]) -> anyhow::Result<Vec<String>> {
+    let registry = context.with_registry()?;
+
+    Ok(inputs
+        .iter()
+        .map(|id| registry.resolve_path_id(id))
+        .collect::<Result<_, _>>()?)
+}
+
+/// Like [`resolve_path`], for a remote id.
+fn resolve_remote(
+    context: &CommandContext,
+    input: &Option<String>,
+) -> anyhow::Result<Option<String>> {
+    let registry = context.with_registry()?;
+
+    Ok(input
+        .as_deref()
+        .map(|id| registry.resolve_remote_id(id))
+        .transpose()?)
 }
 
 /// The production collaborators: the `rclone` binary at `rclone_path`, terminal

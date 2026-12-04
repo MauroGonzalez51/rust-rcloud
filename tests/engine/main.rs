@@ -16,4 +16,5 @@ mod pool_test;
 mod pull_test;
 mod push_test;
 mod shape_test;
+mod status_test;
 mod upload_test;

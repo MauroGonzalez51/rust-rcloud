@@ -1,19 +1,17 @@
-use crate::cli::context::CommandContext;
+use crate::cli::{context::CommandContext, output};
 use crate::prompts::path;
 use crate::{ports::RcloneRunner, rclone::ProcessRcloneRunner};
 use anyhow::Context;
 
-fn list_and_print(rclone_path: &str, path: &str) -> anyhow::Result<()> {
+fn list_and_print(rclone_path: &str, path: &str, format: output::Output) -> anyhow::Result<()> {
     let runner = ProcessRcloneRunner::new(rclone_path);
     let entries = runner
         .list(path)
         .with_context(|| format!("failed to execute rclone ls {}", path))?;
 
-    for entry in entries {
-        println!("{}", entry);
-    }
+    let lines: Vec<String> = entries.iter().map(ToString::to_string).collect();
 
-    Ok(())
+    output::print_lines(format, &lines)
 }
 
 #[derive(Clone)]
@@ -33,7 +31,7 @@ impl<'a> Default for LocalArgs<'a> {
 
 pub fn remote_ls(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     if let Some(path) = context.local.path {
-        list_and_print(&context.global.rclone, path)?;
+        list_and_print(&context.global.rclone, path, context.global.output)?;
         return Ok(());
     }
 
@@ -60,6 +58,7 @@ pub fn remote_ls(context: CommandContext<LocalArgs>) -> anyhow::Result<()> {
     list_and_print(
         &context.global.rclone,
         &format!("{}:{}", remote_config.remote_name, path_config.remote_path),
+        context.global.output,
     )?;
 
     Ok(())
