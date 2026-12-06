@@ -6,7 +6,6 @@
 
 use rcloud::ports::{TransferObserver, TransferProgress, TransferStats};
 use rcloud::{ProcessRcloneRunner, RcloneRunner};
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -38,6 +37,35 @@ impl TransferObserver for Recorder {
     }
 }
 
+/// Writes `content` to `path` as an executable, from a child process.
+///
+/// Written from this process, the file would be open for writing while other
+/// tests fork to spawn their own fake rclone: a child inherits that descriptor
+/// until it execs, and executing the script meanwhile fails with "Text file
+/// busy" (ETXTBSY). A child process holds the only writer and is gone before
+/// the script runs.
+fn write_executable(path: &Path, content: &str) {
+    use std::io::Write;
+
+    let mut child = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(r#"cat > "$1" && chmod 755 "$1""#)
+        .arg("sh")
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(content.as_bytes())
+        .unwrap();
+
+    assert!(child.wait().unwrap().success(), "could not write {path:?}");
+}
+
 struct Fixture {
     dir: tempfile::TempDir,
     updates: Arc<Mutex<Vec<TransferStats>>>,
@@ -52,15 +80,13 @@ impl Fixture {
         let script = dir.path().join("rclone");
         let args = dir.path().join("args");
 
-        std::fs::write(
+        write_executable(
             &script,
-            format!(
+            &format!(
                 "#!/bin/sh\necho \"$@\" >> '{}'\n{body}\n",
                 args.to_string_lossy()
             ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        );
 
         std::fs::create_dir(dir.path().join("src")).unwrap();
 
