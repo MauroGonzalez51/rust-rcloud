@@ -4,7 +4,7 @@ authors = ["MauroGonzalez51"]
 license = "MIT"
 description = "CLI wrapper for rclone"
 repository = "https://github.com/MauroGonzalez51/rust-rcloud"
-version = "0.8.3"
+version = "0.8.4"
 edition = "2024"
 
 [package.metadata.wix]
@@ -55,7 +55,7 @@ walkdir = "2.5.0"
 zstd = "0.13.3"
 zip = { version = "6.0.0", features = ["deflate-flate2", "zstd"] }
 indicatif = "0.18.6"
-rcloud-librclone = { version = "0.1.0", path = "rclone", optional = true }
+rcloud-librclone = { version = "0.1.1", path = "rclone", optional = true }
 unicode-normalization = "0.1.26"
 
 [dev-dependencies]

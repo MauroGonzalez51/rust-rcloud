@@ -1393,7 +1393,7 @@ dependencies = [
 
 [[package]]
 name = "rcloud"
-version = "0.8.3"
+version = "0.8.4"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1436,7 +1436,7 @@ dependencies = [
 
 [[package]]
 name = "rcloud-librclone"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde_json",
  "tempfile",
