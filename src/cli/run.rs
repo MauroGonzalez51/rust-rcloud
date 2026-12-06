@@ -9,7 +9,7 @@ use crate::{
     config::prelude::*,
     engine::EngineDeps,
     log_warn,
-    prompts::{InteractivePasswordProvider, PromptMetadataResolver},
+    prompts::{InteractivePasswordProvider, PromptConfirmer, PromptMetadataResolver},
     tui, use_handlers,
     utils::{LogLevel, Logger, directories, logger},
 };
@@ -328,6 +328,7 @@ fn production_deps(rclone_path: &str, verbose: u8, storage_dir: std::path::PathB
         ),
         password: std::sync::Arc::new(InteractivePasswordProvider),
         metadata: std::sync::Arc::new(PromptMetadataResolver),
+        confirm: std::sync::Arc::new(PromptConfirmer),
         storage_dir,
     }
 }

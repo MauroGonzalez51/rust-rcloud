@@ -9,12 +9,12 @@ use rcloud::engine::{
     push::{PushOptions, PushOptionsPaths},
 };
 use rcloud::{
-    AppConfig, EncryptionHookConfig, HookConfig, HookExecType, MetadataResolver, PathConfig,
-    PathConfigHooks, Registry, Remote, Shards, ZipHookConfig, ZipLayout,
+    AppConfig, Confirmer, EncryptionHookConfig, HookConfig, HookExecType, MetadataResolver,
+    PathConfig, PathConfigHooks, Registry, Remote, Shards, ZipHookConfig, ZipLayout,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 type Entries = Vec<(String, String)>;
@@ -57,12 +57,37 @@ impl MetadataResolver for FixedMetadata {
     }
 }
 
+/// Answers every `confirm` with `answer` and counts the questions.
+#[derive(Default)]
+pub struct FixedConfirm {
+    pub answer: AtomicBool,
+    pub calls: AtomicUsize,
+}
+
+impl FixedConfirm {
+    pub fn answer(&self, value: bool) {
+        self.answer.store(value, Ordering::SeqCst);
+    }
+
+    pub fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+impl Confirmer for FixedConfirm {
+    fn confirm(&self, _message: &str) -> anyhow::Result<bool> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(self.answer.load(Ordering::SeqCst))
+    }
+}
+
 pub struct Env {
     _dir: tempfile::TempDir,
     pub local: PathBuf,
     pub storage: PathBuf,
     pub runner: Arc<MockRcloneRunner>,
     pub resolver: Arc<FixedMetadata>,
+    pub confirm: Arc<FixedConfirm>,
     pub registry: Arc<Mutex<Registry>>,
     pub deps: EngineDeps,
     pub remote: Remote,
@@ -152,10 +177,12 @@ impl Env {
 
         let runner = Arc::new(runner);
         let resolver = Arc::new(resolver);
+        let confirm = Arc::new(FixedConfirm::default());
         let deps = EngineDeps {
             runner: runner.clone(),
             password: Arc::new(MockPasswordProvider::new(PASSWORD)),
             metadata: resolver.clone(),
+            confirm: confirm.clone(),
             storage_dir: storage.clone(),
         };
 
@@ -165,6 +192,7 @@ impl Env {
             storage,
             runner,
             resolver,
+            confirm,
             registry: Arc::new(Mutex::new(registry)),
             deps,
             remote,

@@ -39,11 +39,14 @@ pub struct PushOptions<'a> {
 /// Steps:
 /// 1. Hash the local content and, unless `force`, skip when it matches the
 ///    stored hash (nothing changed).
-/// 2. Run the push hooks in order over a [`HookContext`], transforming the
+/// 2. Unless `force`, refuse to overwrite remote content this machine never
+///    pulled: a diverged remote, or one never pulled here, fails; a backend
+///    without metadata asks for confirmation.
+/// 3. Run the push hooks in order over a [`HookContext`], transforming the
 ///    content (compress, encrypt, back up, ...).
-/// 3. Rename the processed output to the hook-adjusted remote filename
+/// 4. Rename the processed output to the hook-adjusted remote filename
 ///    (see [`compute_remote_filename`](crate::engine::compute_remote_filename())).
-/// 4. Upload via `rclone` and, on success, persist the new hash in the registry.
+/// 5. Upload via `rclone` and, on success, persist the new hash in the registry.
 ///
 /// # Errors
 /// Returns an error if hashing, a hook, the rename, or the rclone upload fails.
@@ -133,35 +136,50 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
 
     let dependencies = options.deps.hooks();
 
-    let reconciled;
-    let extra_metadata: &[(String, String)] = match options.metadata {
-        Some(entries) if !entries.is_empty() && !stores_metadata => anyhow::bail!(
+    if !stores_metadata && options.metadata.is_some_and(|entries| !entries.is_empty()) {
+        anyhow::bail!(
             "remote '{}' does not store metadata, cannot use --metadata",
             options.paths.remote.remote_name
-        ),
-        _ if stores_metadata => {
-            let recorded =
-                engine::location::recorded_shape(options.paths.path_config, options.hooks);
-            let remote_metadata = engine::state::read(
-                dependencies.rclone.as_ref(),
-                options.paths.remote,
-                &engine::RemoteLocation::of(
-                    options.paths.remote,
-                    options.paths.path_config,
-                    &recorded,
-                )
-                .location,
-                &recorded,
-            )?
-            .unwrap_or_default();
+        );
+    }
 
+    // What the last push recorded on the remote: the hash the overwrite guard
+    // compares, and the user metadata to reconcile.
+    let recorded = engine::location::recorded_shape(options.paths.path_config, options.hooks);
+    let remote_metadata = match stores_metadata {
+        true => engine::state::read(
+            dependencies.rclone.as_ref(),
+            options.paths.remote,
+            &engine::RemoteLocation::of(options.paths.remote, options.paths.path_config, &recorded)
+                .location,
+            &recorded,
+        )?
+        .unwrap_or_default(),
+        false => Default::default(),
+    };
+
+    if !*options.force {
+        guard_overwrite(
+            options.deps.confirm.as_ref(),
+            stores_metadata,
+            options.paths.path_config.hash.as_deref(),
+            &processed_hash,
+            remote_metadata
+                .get(engine::HASH_METADATA_KEY)
+                .map(String::as_str),
+        )?;
+    }
+
+    let reconciled;
+    let extra_metadata: &[(String, String)] = match stores_metadata {
+        true => {
             reconciled = options
                 .deps
                 .metadata
                 .resolve(&remote_metadata, options.metadata)?;
             &reconciled
         }
-        _ => {
+        false => {
             log_info!(
                 "remote '{}' does not store metadata. pull will not be able to skip downloads",
                 options.paths.remote.remote_name
@@ -333,4 +351,51 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
     );
 
     Ok(())
+}
+
+/// Refuses a push that would overwrite remote content this machine never
+/// pulled. `stored` is the hash of the last sync, `local` the content about to
+/// go up, `remote` the hash the remote holds (`None` when it holds none).
+///
+/// - Remote hash equal to the local one, or no remote copy: nothing to lose.
+/// - No stored hash but a different remote one: pull first.
+/// - Remote hash unlike the stored one: both sides changed (diverged).
+/// - A backend without metadata cannot tell: the user decides.
+///
+/// # Errors
+/// Returns an error when the push must not go ahead, or when asking fails.
+fn guard_overwrite(
+    confirm: &dyn crate::ports::Confirmer,
+    stores_metadata: bool,
+    stored: Option<&str>,
+    local: &str,
+    remote: Option<&str>,
+) -> anyhow::Result<()> {
+    if !stores_metadata {
+        log_warn!("remote stores no hash: cannot tell whether this push overwrites newer content");
+
+        if !confirm.confirm("Push anyway?")? {
+            anyhow::bail!("push cancelled");
+        }
+
+        return Ok(());
+    }
+
+    let Some(remote) = remote else {
+        return Ok(());
+    };
+
+    if remote == local {
+        return Ok(());
+    }
+
+    match stored {
+        None => anyhow::bail!(
+            "remote holds content this machine never pulled: pull first or push with --force"
+        ),
+        Some(stored) if stored != remote => anyhow::bail!(
+            "remote changed since the last sync (diverged): pull first or push with --force"
+        ),
+        Some(_) => Ok(()),
+    }
 }

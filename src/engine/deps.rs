@@ -6,11 +6,11 @@
 
 use crate::{
     hooks::prelude::HookDependencies,
-    ports::{MetadataResolver, PasswordProvider, RcloneRunner},
+    ports::{Confirmer, MetadataResolver, PasswordProvider, RcloneRunner},
 };
 use std::{path::PathBuf, sync::Arc};
 
-/// Runner, password provider, metadata resolver and where rcloud keeps its
+/// Runner, password provider, metadata resolver, confirmer and where rcloud keeps its
 /// per-path state (manifests).
 #[derive(Clone)]
 pub struct EngineDeps {
@@ -20,6 +20,8 @@ pub struct EngineDeps {
     pub password: Arc<dyn PasswordProvider>,
     /// Decides the user metadata a push attaches.
     pub metadata: Arc<dyn MetadataResolver>,
+    /// Answers the yes/no questions a sync cannot decide alone.
+    pub confirm: Arc<dyn Confirmer>,
     /// Directory holding the manifests (the config directory in production).
     pub storage_dir: PathBuf,
 }

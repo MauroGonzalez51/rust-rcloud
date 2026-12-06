@@ -81,6 +81,8 @@ fn push_over_another_layout_goes_on_with_force() {
 #[test]
 fn a_marker_without_the_key_does_not_block_and_gains_it() {
     let env = env_with_marker(Some(&[("rcloud-hash", "old")]), true);
+    // The last sync left that hash, so the overwrite guard lets the push go.
+    env.edit(|p| p.hash = Some("old".into()));
 
     env.push(&[zip(HookExecType::Push, ZipLayout::Files)], false, None)
         .unwrap();

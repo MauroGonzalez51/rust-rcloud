@@ -1,6 +1,6 @@
 //! What the engine and the hooks need from the outside world.
 //!
-//! Three traits, each with a production adapter (`rclone`, `prompts`) and a
+//! Traits, each with a production adapter (`rclone`, `prompts`) and a
 //! test double. This module depends on nothing but `std` and `anyhow`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -133,4 +133,13 @@ pub trait MetadataResolver: Send + Sync {
         remote: &BTreeMap<String, String>,
         requested: Option<&[(String, String)]>,
     ) -> anyhow::Result<Vec<(String, String)>>;
+}
+
+/// Asks the user a yes/no question the engine cannot answer on its own.
+///
+/// Production asks on the terminal (`prompts`); tests answer with a fixed
+/// value. Without a terminal it fails rather than guessing.
+pub trait Confirmer: Send + Sync {
+    /// Whether the user agrees to `message`.
+    fn confirm(&self, message: &str) -> anyhow::Result<bool>;
 }

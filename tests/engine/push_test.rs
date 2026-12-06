@@ -2,7 +2,7 @@
 
 use crate::harness::{Env, FixedMetadata, zip};
 use crate::support::MockRcloneRunner;
-use rcloud::engine::manifest;
+use rcloud::engine::{HASH_METADATA_KEY, manifest};
 use rcloud::{HookExecType, ZipLayout};
 
 const FILES: &[(&str, &str)] = &[("a.txt", "alpha"), ("sub/b.txt", "bravo")];
@@ -126,4 +126,105 @@ fn per_file_layout_writes_the_marker_and_sends_no_object_metadata() {
         serde_json::from_slice(&transfer.snapshot[".rcloud.json"]).unwrap();
     assert_eq!(marker["rcloud-hash"], env.local_hash());
     assert_eq!(marker["rcloud-user-env"], "prod");
+}
+
+/// A world whose remote object carries `hash` as its rcloud hash.
+fn env_with_remote_hash(hash: &str) -> Env {
+    let mut runner = MockRcloneRunner::new();
+    runner.metadata_result = Some(
+        [(HASH_METADATA_KEY.to_string(), hash.to_string())]
+            .into_iter()
+            .collect(),
+    );
+
+    Env::new(runner, FixedMetadata::new(&[]), Some(FILES))
+}
+
+#[test]
+fn diverged_push_is_refused_without_force() {
+    let env = env_with_remote_hash("remote-newer");
+    env.edit(|p| p.hash = Some("last-sync".into()));
+
+    let err = env.push(&[], false, None).unwrap_err();
+
+    assert!(err.to_string().contains("diverged"), "{err}");
+    assert!(env.runner.transfers().is_empty());
+    assert_eq!(env.resolver.calls(), 0);
+    assert_eq!(env.stored().hash.as_deref(), Some("last-sync"));
+}
+
+#[test]
+fn diverged_push_goes_ahead_with_force() {
+    let env = env_with_remote_hash("remote-newer");
+    env.edit(|p| p.hash = Some("last-sync".into()));
+
+    env.push(&[], true, None).unwrap();
+
+    assert_eq!(env.runner.transfers().len(), 1);
+}
+
+#[test]
+fn push_over_a_remote_unchanged_since_the_last_sync_goes_ahead() {
+    let env = env_with_remote_hash("last-sync");
+    env.edit(|p| p.hash = Some("last-sync".into()));
+
+    env.push(&[], false, None).unwrap();
+
+    assert_eq!(env.runner.transfers().len(), 1);
+}
+
+#[test]
+fn never_pulled_push_over_existing_remote_is_refused() {
+    let env = env_with_remote_hash("from-another-machine");
+
+    let err = env.push(&[], false, None).unwrap_err();
+
+    assert!(err.to_string().contains("pull first"), "{err}");
+    assert!(env.runner.transfers().is_empty());
+}
+
+#[test]
+fn never_pulled_push_over_identical_remote_goes_ahead() {
+    let env = env();
+    let hash = env.local_hash();
+    let env = env_with_remote_hash(&hash);
+
+    env.push(&[], false, None).unwrap();
+
+    assert_eq!(env.runner.transfers().len(), 1);
+}
+
+#[test]
+fn remote_without_metadata_asks_and_a_no_cancels() {
+    let mut env = env();
+    env.remote.supported_features.clear();
+
+    let err = env.push(&[], false, None).unwrap_err();
+
+    assert!(err.to_string().contains("cancelled"), "{err}");
+    assert_eq!(env.confirm.calls(), 1);
+    assert!(env.runner.transfers().is_empty());
+}
+
+#[test]
+fn remote_without_metadata_pushes_after_a_yes() {
+    let mut env = env();
+    env.remote.supported_features.clear();
+    env.confirm.answer(true);
+
+    env.push(&[], false, None).unwrap();
+
+    assert_eq!(env.confirm.calls(), 1);
+    assert_eq!(env.runner.transfers().len(), 1);
+}
+
+#[test]
+fn remote_without_metadata_with_force_never_asks() {
+    let mut env = env();
+    env.remote.supported_features.clear();
+
+    env.push(&[], true, None).unwrap();
+
+    assert_eq!(env.confirm.calls(), 0);
+    assert_eq!(env.runner.transfers().len(), 1);
 }
