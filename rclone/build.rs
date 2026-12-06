@@ -2,12 +2,14 @@ use std::env;
 use std::path::PathBuf;
 use std::process::Command;
 
-const LIBRCLONE_PACKAGE: &str = "github.com/rclone/rclone/librclone";
+/// The package in this directory: librclone's exports plus rclone's CLI.
+const LIBRCLONE_PACKAGE: &str = ".";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=go.mod");
     println!("cargo:rerun-if-changed=go.sum");
+    println!("cargo:rerun-if-changed=main.go");
 
     if env::var_os("CARGO_FEATURE_EMBEDDED").is_none() {
         return;

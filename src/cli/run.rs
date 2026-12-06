@@ -18,6 +18,9 @@ use clap::{CommandFactory, Parser};
 use clap_complete::generate;
 use std::io;
 
+#[cfg(feature = "embedded")]
+use crate::cli::parser::{RcloneCli, RcloneCommand};
+
 use_handlers! {
     simple: {
         (remote, list),
@@ -51,6 +54,18 @@ use_handlers! {
 /// # Errors
 /// Propagates any error from config/registry loading or the invoked handler.
 pub fn run() -> anyhow::Result<(), anyhow::Error> {
+    // rclone takes over the process: no log, config or registry of rcloud's.
+    // Parsed apart from `Cli`, which would take rclone's `-v` or `--config` as
+    // its own global options.
+    #[cfg(feature = "embedded")]
+    if let Ok(RcloneCli {
+        command: RcloneCommand::Rclone { args },
+    }) = RcloneCli::try_parse()
+    {
+        let Err(err) = crate::rclone::run_cli(&args);
+        return Err(err);
+    }
+
     let args = Cli::parse();
 
     Logger::setup(directories().config_dir.join("rcloud.log"))?;
@@ -223,6 +238,14 @@ pub fn run() -> anyhow::Result<(), anyhow::Error> {
             },
 
             Commands::Configure => configure_setup(context)?,
+
+            // Usually taken by `RcloneCli` at the top of `run`; reached when
+            // rcloud options come before it (`rcloud -v rclone ...`).
+            #[cfg(feature = "embedded")]
+            Commands::Rclone { args } => {
+                let Err(err) = crate::rclone::run_cli(args);
+                return Err(err);
+            }
 
             Commands::Completion { shell } => {
                 let mut cmd = Cli::command();

@@ -19,6 +19,7 @@ unsafe extern "C" {
     fn RcloneInitialize();
     fn RcloneRPC(method: *mut c_char, input: *mut c_char) -> RcloneRpcResult;
     fn RcloneFreeString(string: *mut c_char);
+    fn RcloneMain(argc: c_int, argv: *mut *mut c_char);
 }
 
 /// Why an rclone RPC call failed.
@@ -84,6 +85,42 @@ pub fn rpc(method: &str, params: &Value) -> Result<Value, RpcError> {
         status,
         message,
     })
+}
+
+/// Why the rclone command line could not be started.
+#[derive(Debug, thiserror::Error)]
+pub enum MainError {
+    /// An argument holds a NUL byte, which a C string cannot carry.
+    #[error("rclone argument {index} contains a NUL byte")]
+    Nul { index: usize },
+    /// More arguments than a C `int` counts.
+    #[error("too many rclone arguments")]
+    TooMany,
+}
+
+/// Runs the rclone command line with `args` (without the program name), as the
+/// `rclone` binary would, on this process's terminal. rclone usually ends the
+/// process itself with its own exit code; a command that returns instead ends
+/// it with 0.
+///
+/// Call it before any [`rpc`]: it must own the rclone in this process.
+///
+/// # Errors
+/// Returns an error, without running rclone, when `args` cannot be passed to C.
+pub fn main(args: &[String]) -> Result<std::convert::Infallible, MainError> {
+    let owned = args
+        .iter()
+        .enumerate()
+        .map(|(index, arg)| CString::new(arg.as_str()).map_err(|_| MainError::Nul { index }))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut argv: Vec<*mut c_char> = owned.iter().map(|arg| arg.as_ptr().cast_mut()).collect();
+    let argc = c_int::try_from(argv.len()).map_err(|_| MainError::TooMany)?;
+
+    // SAFETY: `argv` holds `argc` valid NUL-terminated strings owned by `owned`,
+    // which outlives the call; rclone copies them and never writes through them.
+    unsafe { RcloneMain(argc, argv.as_mut_ptr()) };
+
+    std::process::exit(0)
 }
 
 #[cfg(test)]

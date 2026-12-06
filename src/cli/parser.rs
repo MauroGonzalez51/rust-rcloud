@@ -108,9 +108,92 @@ pub enum Commands {
     },
     #[command(about = "Configure CLI")]
     Configure,
+    #[cfg(feature = "embedded")]
+    #[command(
+        about = "Run the embedded rclone with the given arguments (rcloud rclone config, ...)",
+        disable_help_flag = true,
+        disable_version_flag = true
+    )]
+    Rclone {
+        /// Arguments passed to rclone as they are.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     #[command(about = "Generate completions for your current shell")]
     Completion {
         #[arg(value_enum)]
         shell: clap_complete::Shell,
     },
+}
+
+/// `rcloud rclone ...` parsed on its own: without rcloud's global options,
+/// every argument after `rclone` (`-v`, `--config`, `--help`) is rclone's.
+#[cfg(feature = "embedded")]
+#[derive(Debug, Parser)]
+#[command(name = "rcloud", disable_help_flag = true, disable_version_flag = true)]
+pub struct RcloneCli {
+    #[command(subcommand)]
+    pub command: RcloneCommand,
+}
+
+#[cfg(feature = "embedded")]
+#[derive(Debug, Subcommand)]
+pub enum RcloneCommand {
+    #[command(disable_help_flag = true, disable_version_flag = true)]
+    Rclone {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+}
+
+#[cfg(all(test, feature = "embedded"))]
+mod tests {
+    use super::*;
+
+    fn rclone_args(argv: &[&str]) -> Option<Vec<String>> {
+        match RcloneCli::try_parse_from(argv) {
+            Ok(RcloneCli {
+                command: RcloneCommand::Rclone { args },
+            }) => Some(args),
+            Err(_) => None,
+        }
+    }
+
+    #[test]
+    fn rclone_gets_every_argument_after_the_subcommand() {
+        assert_eq!(
+            rclone_args(&[
+                "rcloud", "rclone", "-vv", "--config", "x.conf", "ls", "drive:"
+            ]),
+            Some(
+                ["-vv", "--config", "x.conf", "ls", "drive:"]
+                    .map(String::from)
+                    .to_vec()
+            )
+        );
+    }
+
+    #[test]
+    fn rclone_help_and_version_are_rclones() {
+        assert_eq!(
+            rclone_args(&["rcloud", "rclone", "--help"]),
+            Some(vec!["--help".to_string()])
+        );
+        assert_eq!(
+            rclone_args(&["rcloud", "rclone", "--version"]),
+            Some(vec!["--version".to_string()])
+        );
+    }
+
+    #[test]
+    fn bare_rclone_runs_with_no_arguments() {
+        assert_eq!(rclone_args(&["rcloud", "rclone"]), Some(vec![]));
+    }
+
+    #[test]
+    fn anything_else_is_left_to_cli() {
+        assert_eq!(rclone_args(&["rcloud", "sync", "rclone"]), None);
+        assert_eq!(rclone_args(&["rcloud", "--help"]), None);
+        assert_eq!(rclone_args(&["rcloud"]), None);
+    }
 }

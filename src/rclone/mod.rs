@@ -10,7 +10,7 @@ mod embedded;
 pub mod progress;
 
 #[cfg(feature = "embedded")]
-pub use embedded::LibRcloneRunner;
+pub use embedded::{LibRcloneRunner, run_cli};
 
 use crate::ports::{RcloneRunner, TransferObserver, TransferOutcome};
 use anyhow::Context;

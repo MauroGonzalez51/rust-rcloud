@@ -9,6 +9,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Runs the embedded rclone's own command line with `args`, as the `rclone`
+/// binary would (`rcloud rclone config`, say). rclone ends the process with its
+/// own exit code, so this only returns when the arguments cannot be passed.
+///
+/// # Errors
+/// Returns an error when an argument cannot be handed to rclone.
+pub fn run_cli(args: &[String]) -> anyhow::Result<std::convert::Infallible> {
+    rcloud_librclone::main(args).map_err(Into::into)
+}
+
 /// How often a running transfer's stats are read for the bar.
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
 
