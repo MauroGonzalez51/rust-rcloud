@@ -73,6 +73,10 @@ machine it runs on (no cross-compiling), and the binary grows to about 90 MB.
 Your remotes still come from your rclone config. Without the feature, rcloud
 keeps using the `rclone` binary as described above.
 
+**Experimental:** The embedded feature is not fully polished yet. Its behavior
+is still being checked against the external `rclone` CLI, so differences may
+exist. Use the default build if you need the more established path.
+
 Verify your setup at any time:
 
 ```bash
