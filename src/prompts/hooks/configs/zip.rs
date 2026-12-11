@@ -95,12 +95,14 @@ impl ZipHookConfig {
     fn level() -> CustomType<'static, i64> {
         CustomType::new("Compression level")
             .with_default(9)
-            .with_help_message("0 is fastest, 9 is smallest")
+            .with_help_message(
+                "0 uses Zstd's default; higher levels compress smaller but take longer (max 22)",
+            )
             .with_error_message("Enter a whole number")
             .with_validator(|level: &i64| {
-                Ok(match (0..=9).contains(level) {
+                Ok(match (0..=22).contains(level) {
                     true => Validation::Valid,
-                    false => Validation::Invalid("Enter a number from 0 to 9".into()),
+                    false => Validation::Invalid("Enter a number from 0 to 22".into()),
                 })
             })
     }
