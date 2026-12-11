@@ -6,7 +6,9 @@
 
 use crate::{
     hooks::prelude::HookDependencies,
-    ports::{Confirmer, MetadataResolver, PasswordProvider, RcloneRunner},
+    ports::{
+        Confirmer, HookExecutionProgressObserver, MetadataResolver, PasswordProvider, RcloneRunner,
+    },
 };
 use std::{path::PathBuf, sync::Arc};
 
@@ -22,6 +24,8 @@ pub struct EngineDeps {
     pub metadata: Arc<dyn MetadataResolver>,
     /// Answers the yes/no questions a sync cannot decide alone.
     pub confirm: Arc<dyn Confirmer>,
+    /// Reports which hook is running, when progress display is available.
+    pub hook_progress: Option<Arc<dyn HookExecutionProgressObserver>>,
     /// Directory holding the manifests (the config directory in production).
     pub storage_dir: PathBuf,
 }
@@ -30,6 +34,13 @@ impl std::fmt::Debug for EngineDeps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("EngineDeps")
             .field("storage_dir", &self.storage_dir)
+            .field(
+                "hook_progress",
+                &self
+                    .hook_progress
+                    .as_ref()
+                    .map(|_| "<dyn HookExecutionProgressObserver>"),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -40,6 +51,7 @@ impl EngineDeps {
         HookDependencies {
             rclone: Arc::clone(&self.runner),
             password: Arc::clone(&self.password),
+            hook_progress: self.hook_progress.clone(),
         }
     }
 }

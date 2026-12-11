@@ -11,7 +11,9 @@
 
 use crate::support::{MockPasswordProvider, MockRcloneRunner, test_dependencies};
 use anyhow::Context;
+use rcloud::config::app::CoreConfig;
 use rcloud::engine::execute_hooks;
+use rcloud::ports::{HookExecutionProgress, HookExecutionProgressObserver};
 use rcloud::{
     AppConfig, EncryptionHook, EncryptionHookConfig, Hook, HookConfig, HookContext,
     HookDependencies, HookExecType, PathConfig, PathConfigHooks, Remote, ZipHook, ZipHookConfig,
@@ -20,6 +22,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::Mutex;
 
 /// Fixed password the mock provider hands to the encryption hook.
 const TEST_PASSWORD: &str = "correct horse battery staple";
@@ -75,6 +78,62 @@ fn zip_pull() -> HookConfig {
         layout: Default::default(),
         shards: Default::default(),
     })
+}
+
+#[derive(Clone, Default)]
+struct RecordingHookProgressObserver {
+    events: Arc<Mutex<Vec<(u64, u64, String)>>>,
+}
+
+struct RecordingHookProgress {
+    total: u64,
+    events: Arc<Mutex<Vec<(u64, u64, String)>>>,
+}
+
+impl HookExecutionProgressObserver for RecordingHookProgressObserver {
+    fn begin(&self, total: u64) -> Box<dyn HookExecutionProgress> {
+        Box::new(RecordingHookProgress {
+            total,
+            events: Arc::clone(&self.events),
+        })
+    }
+}
+
+impl HookExecutionProgress for RecordingHookProgress {
+    fn set_hook(&self, position: u64, name: &str) {
+        self.events
+            .lock()
+            .unwrap()
+            .push((position, self.total, name.to_string()));
+    }
+}
+
+#[test]
+fn execute_hooks_reports_each_active_hook_position() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let src = dir.path().join("world.dat");
+    fs::write(&src, b"hook progress")?;
+    let observer = RecordingHookProgressObserver::default();
+    let events = Arc::clone(&observer.events);
+    let mut dependencies = deps_with_password(TEST_PASSWORD);
+    dependencies.hook_progress = Some(Arc::new(observer));
+
+    let config = AppConfig {
+        core: CoreConfig {
+            temp_path: Some(dir.path().to_path_buf()),
+        },
+        ..AppConfig::default()
+    };
+    let hooks = [zip_push(), zip_push()];
+    let context = HookContext::new(src, dependencies, &mock_remote(), &mock_path());
+
+    execute_hooks(context, &hooks, &config)?;
+
+    assert_eq!(
+        *events.lock().unwrap(),
+        vec![(1, 2, "Zip".to_string()), (2, 2, "Zip".to_string())]
+    );
+    Ok(())
 }
 
 /// Encryption hook configs for a given stored `hash`.

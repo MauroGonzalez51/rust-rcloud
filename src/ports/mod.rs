@@ -109,6 +109,16 @@ pub trait TransferObserver: Send + Sync {
     fn begin(&self) -> Box<dyn TransferProgress>;
 }
 
+/// Reports which hook is running in an ordered hook pipeline.
+pub trait HookExecutionProgress: Send {
+    fn set_hook(&self, position: u64, name: &str);
+}
+
+/// Creates progress for one hook pipeline.
+pub trait HookExecutionProgressObserver: Send + Sync {
+    fn begin(&self, total: u64) -> Box<dyn HookExecutionProgress>;
+}
+
 /// Acquires the encryption password.
 ///
 /// This only *obtains* the secret (a terminal prompt in production, a fixed

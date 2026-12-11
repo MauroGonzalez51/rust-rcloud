@@ -276,7 +276,11 @@ pub fn test_dependencies(
     rclone: Arc<dyn RcloneRunner>,
     password: Arc<dyn PasswordProvider>,
 ) -> HookDependencies {
-    HookDependencies { rclone, password }
+    HookDependencies {
+        rclone,
+        password,
+        hook_progress: None,
+    }
 }
 
 /// Convenience: dependencies with no-op mocks (empty password, always-ok rclone).

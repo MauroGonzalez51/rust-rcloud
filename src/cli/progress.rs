@@ -1,9 +1,12 @@
-//! Feedback while a command waits on `rclone` calls that show nothing by
-//! themselves. Drawn on stderr, only when stderr is a terminal, so stdout and
-//! pipes are never touched. Transfers do not use it: rclone shows its own
-//! progress there.
+//! Inline progress for hook execution and waits on `rclone` calls that show
+//! nothing by themselves. Drawn on stderr, only when stderr is a terminal, so
+//! stdout and pipes are never touched. Transfers use rclone's progress unless
+//! a [`BarObserver`] provides a byte counter.
 
-use crate::ports::{TransferObserver, TransferProgress, TransferStats};
+use crate::ports::{
+    HookExecutionProgress, HookExecutionProgressObserver, TransferObserver, TransferProgress,
+    TransferStats,
+};
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
 use std::{io::IsTerminal, time::Duration};
 
@@ -66,6 +69,10 @@ impl Progress {
     pub fn inc(&self) {
         self.0.inc(1);
     }
+
+    fn set_message(&self, message: String) {
+        self.0.set_message(message);
+    }
 }
 
 impl Drop for Progress {
@@ -127,5 +134,63 @@ impl TransferObserver for BarObserver {
             ),
             reported: false,
         })
+    }
+}
+
+/// Shows the currently running hook and its position in the pipeline.
+pub struct HookProgressObserver {
+    verbose: u8,
+}
+
+impl HookProgressObserver {
+    pub fn new(verbose: u8) -> Self {
+        Self { verbose }
+    }
+}
+
+struct HookProgress {
+    progress: Progress,
+    total: u64,
+}
+
+fn hook_progress_message(position: u64, total: u64, name: &str) -> String {
+    if total == 1 {
+        return format!("Executing hook: {name}");
+    }
+
+    format!("Executing hook {position} of {total}: {name}")
+}
+
+impl HookExecutionProgress for HookProgress {
+    fn set_hook(&self, position: u64, name: &str) {
+        self.progress
+            .set_message(hook_progress_message(position, self.total, name));
+    }
+}
+
+impl HookExecutionProgressObserver for HookProgressObserver {
+    fn begin(&self, total: u64) -> Box<dyn HookExecutionProgress> {
+        Box::new(HookProgress {
+            progress: Progress::spinner(self.verbose, "Executing hook"),
+            total,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hook_progress_message;
+
+    #[test]
+    fn single_hook_message_omits_the_counter() {
+        assert_eq!(hook_progress_message(1, 1, "Zip"), "Executing hook: Zip");
+    }
+
+    #[test]
+    fn multiple_hooks_show_the_current_position() {
+        assert_eq!(
+            hook_progress_message(2, 3, "Zip"),
+            "Executing hook 2 of 3: Zip"
+        );
     }
 }
