@@ -109,14 +109,18 @@ pub trait TransferObserver: Send + Sync {
     fn begin(&self) -> Box<dyn TransferProgress>;
 }
 
+/// A live progress indicator; dropping it ends its display.
+pub trait ProgressIndicator: Send {}
+
+/// Creates progress indicators for long-running sync steps.
+pub trait ProgressObserver: Send + Sync {
+    fn spinner(&self, message: &str) -> Box<dyn ProgressIndicator>;
+    fn hook_sequence(&self, total: u64) -> Box<dyn HookExecutionProgress>;
+}
+
 /// Reports which hook is running in an ordered hook pipeline.
 pub trait HookExecutionProgress: Send {
     fn set_hook(&self, position: u64, name: &str);
-}
-
-/// Creates progress for one hook pipeline.
-pub trait HookExecutionProgressObserver: Send + Sync {
-    fn begin(&self, total: u64) -> Box<dyn HookExecutionProgress>;
 }
 
 /// Acquires the encryption password.

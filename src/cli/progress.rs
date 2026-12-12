@@ -4,7 +4,7 @@
 //! a [`BarObserver`] provides a byte counter.
 
 use crate::ports::{
-    HookExecutionProgress, HookExecutionProgressObserver, TransferObserver, TransferProgress,
+    HookExecutionProgress, ProgressIndicator, ProgressObserver, TransferObserver, TransferProgress,
     TransferStats,
 };
 use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
@@ -81,6 +81,8 @@ impl Drop for Progress {
     }
 }
 
+impl ProgressIndicator for Progress {}
+
 const BYTES_TEMPLATE: &str =
     "{spinner} {bar:30} {bytes}/{total_bytes} {binary_bytes_per_sec} ETA {eta}";
 
@@ -137,12 +139,12 @@ impl TransferObserver for BarObserver {
     }
 }
 
-/// Shows the currently running hook and its position in the pipeline.
-pub struct HookProgressObserver {
+/// Creates sync progress indicators with the configured terminal behavior.
+pub struct CliProgressObserver {
     verbose: u8,
 }
 
-impl HookProgressObserver {
+impl CliProgressObserver {
     pub fn new(verbose: u8) -> Self {
         Self { verbose }
     }
@@ -168,8 +170,12 @@ impl HookExecutionProgress for HookProgress {
     }
 }
 
-impl HookExecutionProgressObserver for HookProgressObserver {
-    fn begin(&self, total: u64) -> Box<dyn HookExecutionProgress> {
+impl ProgressObserver for CliProgressObserver {
+    fn spinner(&self, message: &str) -> Box<dyn ProgressIndicator> {
+        Box::new(Progress::spinner(self.verbose, message))
+    }
+
+    fn hook_sequence(&self, total: u64) -> Box<dyn HookExecutionProgress> {
         Box::new(HookProgress {
             progress: Progress::spinner(self.verbose, "Executing hook"),
             total,

@@ -13,7 +13,7 @@ use crate::support::{MockPasswordProvider, MockRcloneRunner, test_dependencies};
 use anyhow::Context;
 use rcloud::config::app::CoreConfig;
 use rcloud::engine::execute_hooks;
-use rcloud::ports::{HookExecutionProgress, HookExecutionProgressObserver};
+use rcloud::ports::{HookExecutionProgress, ProgressIndicator, ProgressObserver};
 use rcloud::{
     AppConfig, EncryptionHook, EncryptionHookConfig, Hook, HookConfig, HookContext,
     HookDependencies, HookExecType, PathConfig, PathConfigHooks, Remote, ZipHook, ZipHookConfig,
@@ -90,14 +90,22 @@ struct RecordingHookProgress {
     events: Arc<Mutex<Vec<(u64, u64, String)>>>,
 }
 
-impl HookExecutionProgressObserver for RecordingHookProgressObserver {
-    fn begin(&self, total: u64) -> Box<dyn HookExecutionProgress> {
+struct RecordingProgressIndicator;
+
+impl ProgressObserver for RecordingHookProgressObserver {
+    fn spinner(&self, _message: &str) -> Box<dyn ProgressIndicator> {
+        Box::new(RecordingProgressIndicator)
+    }
+
+    fn hook_sequence(&self, total: u64) -> Box<dyn HookExecutionProgress> {
         Box::new(RecordingHookProgress {
             total,
             events: Arc::clone(&self.events),
         })
     }
 }
+
+impl ProgressIndicator for RecordingProgressIndicator {}
 
 impl HookExecutionProgress for RecordingHookProgress {
     fn set_hook(&self, position: u64, name: &str) {
@@ -116,7 +124,7 @@ fn execute_hooks_reports_each_active_hook_position() -> anyhow::Result<()> {
     let observer = RecordingHookProgressObserver::default();
     let events = Arc::clone(&observer.events);
     let mut dependencies = deps_with_password(TEST_PASSWORD);
-    dependencies.hook_progress = Some(Arc::new(observer));
+    dependencies.progress = Some(Arc::new(observer));
 
     let config = AppConfig {
         core: CoreConfig {

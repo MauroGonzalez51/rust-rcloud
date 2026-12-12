@@ -147,14 +147,26 @@ pub fn push(options: PushOptions) -> anyhow::Result<()> {
     // compares, and the user metadata to reconcile.
     let recorded = engine::location::recorded_shape(options.paths.path_config, options.hooks);
     let remote_metadata = match stores_metadata {
-        true => engine::state::read(
-            dependencies.rclone.as_ref(),
-            options.paths.remote,
-            &engine::RemoteLocation::of(options.paths.remote, options.paths.path_config, &recorded)
+        true => {
+            let _progress = options
+                .deps
+                .progress
+                .as_ref()
+                .map(|progress| progress.spinner("Reading remote metadata"));
+
+            engine::state::read(
+                dependencies.rclone.as_ref(),
+                options.paths.remote,
+                &engine::RemoteLocation::of(
+                    options.paths.remote,
+                    options.paths.path_config,
+                    &recorded,
+                )
                 .location,
-            &recorded,
-        )?
-        .unwrap_or_default(),
+                &recorded,
+            )?
+            .unwrap_or_default()
+        }
         false => Default::default(),
     };
 

@@ -183,7 +183,7 @@ impl Env {
             password: Arc::new(MockPasswordProvider::new(PASSWORD)),
             metadata: resolver.clone(),
             confirm: confirm.clone(),
-            hook_progress: None,
+            progress: None,
             storage_dir: storage.clone(),
         };
 

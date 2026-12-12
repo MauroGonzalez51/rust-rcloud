@@ -29,10 +29,10 @@ pub fn execute_hooks(
 
     let mut progress = None;
     if !hooks.is_empty()
-        && let Some(observer) = &context.dependencies.hook_progress
+        && let Some(observer) = &context.dependencies.progress
     {
         let total = u64::try_from(hooks.len()).context("too many hooks to show progress")?;
-        progress = Some(observer.begin(total));
+        progress = Some(observer.hook_sequence(total));
     }
 
     for (index, hook) in hooks.iter().enumerate() {

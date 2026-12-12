@@ -3,7 +3,7 @@ use crate::{
         commands,
         context::CommandContext,
         parser::{Cli, Commands},
-        progress::{BarObserver, HookProgressObserver},
+        progress::{BarObserver, CliProgressObserver},
     },
     command_context,
     config::prelude::*,
@@ -352,7 +352,7 @@ fn production_deps(rclone_path: &str, verbose: u8, storage_dir: std::path::PathB
         password: std::sync::Arc::new(InteractivePasswordProvider),
         metadata: std::sync::Arc::new(PromptMetadataResolver),
         confirm: std::sync::Arc::new(PromptConfirmer),
-        hook_progress: Some(std::sync::Arc::new(HookProgressObserver::new(verbose))),
+        progress: Some(std::sync::Arc::new(CliProgressObserver::new(verbose))),
         storage_dir,
     }
 }

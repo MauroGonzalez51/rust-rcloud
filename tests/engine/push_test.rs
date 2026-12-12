@@ -3,7 +3,9 @@
 use crate::harness::{Env, FixedMetadata, zip};
 use crate::support::MockRcloneRunner;
 use rcloud::engine::{HASH_METADATA_KEY, manifest};
+use rcloud::ports::{HookExecutionProgress, ProgressIndicator, ProgressObserver};
 use rcloud::{HookExecType, ZipLayout};
+use std::sync::{Arc, Mutex};
 
 const FILES: &[(&str, &str)] = &[("a.txt", "alpha"), ("sub/b.txt", "bravo")];
 
@@ -13,6 +15,29 @@ fn env() -> Env {
         FixedMetadata::new(&[]),
         Some(FILES),
     )
+}
+
+#[derive(Default)]
+struct RecordingProgressObserver(Arc<Mutex<Vec<String>>>);
+
+struct TestProgressIndicator;
+struct TestHookProgress;
+
+impl ProgressObserver for RecordingProgressObserver {
+    fn spinner(&self, message: &str) -> Box<dyn ProgressIndicator> {
+        self.0.lock().unwrap().push(message.to_string());
+        Box::new(TestProgressIndicator)
+    }
+
+    fn hook_sequence(&self, _: u64) -> Box<dyn HookExecutionProgress> {
+        Box::new(TestHookProgress)
+    }
+}
+
+impl ProgressIndicator for TestProgressIndicator {}
+
+impl HookExecutionProgress for TestHookProgress {
+    fn set_hook(&self, _: u64, _: &str) {}
 }
 
 #[test]
@@ -82,11 +107,14 @@ fn force_pushes_again_and_overwrites_the_identical_destination() {
 
 #[test]
 fn metadata_is_attached_to_the_object_and_the_request_reaches_the_resolver() {
-    let env = Env::new(
+    let mut env = Env::new(
         MockRcloneRunner::new(),
         FixedMetadata::new(&[("env", "prod")]),
         Some(FILES),
     );
+    let progress = RecordingProgressObserver::default();
+    let messages = Arc::clone(&progress.0);
+    env.deps.progress = Some(Arc::new(progress));
     let requested = [("env".to_string(), "prod".to_string())];
 
     env.push(&[], false, Some(&requested)).unwrap();
@@ -98,6 +126,10 @@ fn metadata_is_attached_to_the_object_and_the_request_reaches_the_resolver() {
     assert_eq!(
         *env.resolver.requested.lock().unwrap(),
         Some(Some(requested.to_vec()))
+    );
+    assert_eq!(
+        *messages.lock().unwrap(),
+        vec!["Reading remote metadata".to_string()]
     );
 }
 

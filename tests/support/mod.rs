@@ -279,7 +279,7 @@ pub fn test_dependencies(
     HookDependencies {
         rclone,
         password,
-        hook_progress: None,
+        progress: None,
     }
 }
 
